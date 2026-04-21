@@ -6,5 +6,11 @@ __pycache__/
 build/
 dist/
 .two_second_data/
+.android-toolchain/
+.tmp_packaged_app/
 node_modules/
+iphone-web/.capacitor/
+iphone-web/ios/App/Pods/
+iphone-web/ios/App/build/
+iphone-web/ios/App/DerivedData/
 *.tsbuildinfo
