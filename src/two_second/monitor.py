@@ -3,12 +3,13 @@ from __future__ import annotations
 import ctypes
 import threading
 import time
+from datetime import datetime
 from collections.abc import Callable
 
 import psutil
 
 from .diagnostics import DiagnosticsLogger
-from .models import ProcessInfo
+from .models import MonitorEvent, MonitorEventKind, ProcessInfo
 
 
 def snapshot_processes() -> dict[int, ProcessInfo]:
@@ -60,7 +61,7 @@ def current_foreground_process() -> ProcessInfo | None:
 class ProcessMonitor:
     def __init__(
         self,
-        callback: Callable[[ProcessInfo], None],
+        callback: Callable[[MonitorEvent], None],
         poll_interval: float = 0.75,
         diagnostics: DiagnosticsLogger | None = None,
     ) -> None:
@@ -99,7 +100,13 @@ class ProcessMonitor:
                     process_name=process.name,
                     process_path=process.exe_path,
                 )
-                self._callback(process)
+                self._callback(
+                    MonitorEvent(
+                        kind=MonitorEventKind.NEW_PROCESS,
+                        process=process,
+                        occurred_at=datetime.now(),
+                    )
+                )
             self._known = current
             time.sleep(self._poll_interval)
 
@@ -107,7 +114,7 @@ class ProcessMonitor:
 class ForegroundWindowMonitor:
     def __init__(
         self,
-        callback: Callable[[ProcessInfo], None],
+        callback: Callable[[MonitorEvent], None],
         poll_interval: float = 0.35,
         diagnostics: DiagnosticsLogger | None = None,
     ) -> None:
@@ -148,5 +155,11 @@ class ForegroundWindowMonitor:
                     process_name=process.name,
                     process_path=process.exe_path,
                 )
-                self._callback(process)
+                self._callback(
+                    MonitorEvent(
+                        kind=MonitorEventKind.FOREGROUND,
+                        process=process,
+                        occurred_at=datetime.now(),
+                    )
+                )
             time.sleep(self._poll_interval)

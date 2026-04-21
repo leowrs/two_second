@@ -2,23 +2,32 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from two_second.activity_log import ActivityLogStore
 from two_second.engine import InterventionEngine
-from two_second.models import Decision, InterventionRequest, ProcessInfo, Rule
+from two_second.models import (
+    Decision,
+    InterventionRequest,
+    InterventionResponse,
+    MonitorEvent,
+    MonitorEventKind,
+    ProcessInfo,
+    Rule,
+)
 from two_second.monitor import ForegroundWindowMonitor, detect_new_processes
 
 
 class RecordingGate:
-    def __init__(self, decision: Decision) -> None:
-        self.decision = decision
+    def __init__(self, response: InterventionResponse) -> None:
+        self.response = response
         self.calls: list[InterventionRequest] = []
 
-    def present(self, request: InterventionRequest) -> Decision:
+    def present(self, request: InterventionRequest) -> InterventionResponse:
         self.calls.append(request)
-        return self.decision
+        return self.response
 
 
 class FakeController:
@@ -53,18 +62,71 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(rule.matches("Slack.exe", "D:\\Feishu\\app\\Feishu.exe"))
 
     def test_engine_logs_and_terminates_dismissed_process(self) -> None:
-        gate = RecordingGate(Decision.DISMISS)
+        gate = RecordingGate(
+            InterventionResponse(decision=Decision.DISMISS, intention="Check one status")
+        )
         controller = FakeController()
         engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
         engine.update_rules([Rule.create(name="Notepad", process_name="notepad.exe", cooldown_seconds=999)])
 
-        entries = engine.maybe_handle_process_start(ProcessInfo(pid=42, name="notepad.exe"))
+        event = MonitorEvent(
+            kind=MonitorEventKind.FOREGROUND,
+            process=ProcessInfo(pid=42, name="notepad.exe"),
+            occurred_at=datetime(2026, 4, 21, 10, 0, 0),
+        )
+        entries = engine.handle_event(event)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].decision, "dismiss")
+        self.assertEqual(entries[0].intention, "Check one status")
         self.assertEqual(controller.terminated, [42])
 
-        second_entries = engine.maybe_handle_process_start(ProcessInfo(pid=43, name="notepad.exe"))
+        second_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=43, name="notepad.exe"),
+                occurred_at=datetime(2026, 4, 21, 10, 0, 10),
+            )
+        )
         self.assertEqual(second_entries, [])
+
+    def test_engine_records_intention_and_duration_when_session_ends(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(decision=Decision.CONTINUE, intention="Reply to one message")
+        )
+        controller = FakeController()
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
+        engine.update_rules([Rule.create(name="Feishu", process_name="Feishu.exe", cooldown_seconds=0)])
+
+        start = datetime(2026, 4, 21, 11, 0, 0)
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = start + timedelta(seconds=5)
+            first_entries = engine.handle_event(
+                MonitorEvent(
+                    kind=MonitorEventKind.FOREGROUND,
+                    process=ProcessInfo(pid=100, name="Feishu.exe", exe_path="D:\\Feishu\\app\\Feishu.exe"),
+                    occurred_at=start,
+                )
+            )
+        self.assertEqual(first_entries, [])
+        self.assertIsNotNone(engine.active_session)
+        self.assertEqual(engine.active_session.intention, "Reply to one message")
+
+        end = start + timedelta(seconds=95)
+        second_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=200, name="Code.exe", exe_path="C:\\Code.exe"),
+                occurred_at=end,
+            )
+        )
+        self.assertEqual(len(second_entries), 1)
+        session_entry = second_entries[0]
+        self.assertEqual(session_entry.decision, "continue")
+        self.assertEqual(session_entry.intention, "Reply to one message")
+        self.assertEqual(session_entry.duration_seconds, 90)
+        self.assertEqual(session_entry.usage_started_at, "2026-04-21T11:00:05")
+        self.assertEqual(session_entry.usage_ended_at, "2026-04-21T11:01:35")
+        self.assertIsNone(engine.active_session)
 
     def test_detect_new_processes_returns_only_new_pids(self) -> None:
         previous = {
@@ -79,7 +141,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual([item.pid for item in result], [3])
 
     def test_foreground_monitor_emits_when_foreground_pid_changes(self) -> None:
-        events: list[ProcessInfo] = []
+        events: list[MonitorEvent] = []
         sequence = iter(
             [
                 ProcessInfo(pid=10, name="Code.exe"),
@@ -102,7 +164,8 @@ class EngineTests(unittest.TestCase):
             monitor.start()
             monitor._thread.join(timeout=1)
 
-        self.assertEqual([item.pid for item in events], [22, 35])
+        self.assertEqual([item.kind for item in events], [MonitorEventKind.FOREGROUND, MonitorEventKind.FOREGROUND])
+        self.assertEqual([item.process.pid for item in events], [22, 35])
 
 
 if __name__ == "__main__":

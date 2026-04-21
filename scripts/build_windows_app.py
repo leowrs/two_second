@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC_PATH = ROOT / "two_second.spec"
+DIST_DIR = ROOT / "dist"
+BUILD_DIR = ROOT / "build"
+PACKAGE_INIT = ROOT / "src" / "two_second" / "__init__.py"
+
+
+def load_version() -> str:
+    namespace: dict[str, str] = {}
+    exec(PACKAGE_INIT.read_text(encoding="utf-8"), namespace)
+    return namespace["__version__"]
+
+
+def zip_distribution(exe_path: Path, version: str) -> Path:
+    archive_base = DIST_DIR / f"two_second-windows-v{version}"
+    zip_path = Path(f"{archive_base}.zip")
+    if zip_path.exists():
+        zip_path.unlink()
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(exe_path, arcname=exe_path.name)
+    return zip_path
+
+
+def build_application(
+    clean: bool = True,
+    make_zip: bool = True,
+    keep_build: bool = False,
+) -> tuple[Path, Path | None]:
+    if clean:
+        shutil.rmtree(DIST_DIR, ignore_errors=True)
+        shutil.rmtree(BUILD_DIR, ignore_errors=True)
+
+    command = [sys.executable, "-m", "PyInstaller", "--noconfirm", str(SPEC_PATH)]
+    subprocess.run(command, cwd=ROOT, check=True)
+
+    exe_path = DIST_DIR / "two_second.exe"
+    if not exe_path.exists():
+        raise FileNotFoundError(f"未找到构建产物：{exe_path}")
+
+    zip_path = zip_distribution(exe_path, load_version()) if make_zip else None
+    if not keep_build:
+        shutil.rmtree(BUILD_DIR, ignore_errors=True)
+    return exe_path, zip_path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="构建 two_second Windows 应用程序")
+    parser.add_argument(
+        "--no-clean",
+        action="store_true",
+        help="保留已有的 build/dist 目录，不在构建前清理。",
+    )
+    parser.add_argument(
+        "--no-zip",
+        action="store_true",
+        help="只生成单文件 exe，不额外打包 zip。",
+    )
+    parser.add_argument(
+        "--keep-build",
+        action="store_true",
+        help="构建完成后保留 build 临时目录。",
+    )
+    args = parser.parse_args()
+
+    exe_path, zip_path = build_application(
+        clean=not args.no_clean,
+        make_zip=not args.no_zip,
+        keep_build=args.keep_build,
+    )
+    print("应用打包完成。")
+    print(f"可执行文件：{exe_path}")
+    if zip_path is not None:
+        print(f"压缩包：{zip_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

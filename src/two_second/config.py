@@ -29,7 +29,7 @@ class ConfigStore:
     def save(self, rules: list[Rule]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"rules": [rule.to_dict() for rule in rules]}
-        self.path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        self.path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def config_path_for(data_dir: Path) -> Path:

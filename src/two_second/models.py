@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -8,10 +8,10 @@ from typing import Any
 from uuid import uuid4
 
 
-DEFAULT_PROMPT_TITLE = "Pause before you drift"
-DEFAULT_PROMPT_BODY = "You just opened {app}. Is this worth your next few minutes?"
-DEFAULT_CONTINUE_LABEL = "Continue anyway"
-DEFAULT_DISMISS_LABEL = "Not now"
+DEFAULT_PROMPT_TITLE = "先停两秒"
+DEFAULT_PROMPT_BODY = "你刚打开了 {app}。现在具体要做什么？"
+DEFAULT_CONTINUE_LABEL = "继续使用"
+DEFAULT_DISMISS_LABEL = "先不用"
 DEFAULT_DELAY_SECONDS = 8
 DEFAULT_COOLDOWN_SECONDS = 45
 
@@ -19,6 +19,11 @@ DEFAULT_COOLDOWN_SECONDS = 45
 class Decision(str, Enum):
     CONTINUE = "continue"
     DISMISS = "dismiss"
+
+
+class MonitorEventKind(str, Enum):
+    NEW_PROCESS = "new_process"
+    FOREGROUND = "foreground"
 
 
 @dataclass(slots=True)
@@ -44,7 +49,7 @@ class Rule:
             process_name = Path(process_path).name
         return cls(
             id=str(kwargs.get("id") or uuid4()),
-            name=str(kwargs.get("name", "")).strip() or process_name or "New Rule",
+            name=str(kwargs.get("name", "")).strip() or process_name or "新规则",
             process_name=process_name,
             process_path=process_path,
             prompt_title=str(kwargs.get("prompt_title", DEFAULT_PROMPT_TITLE)),
@@ -104,6 +109,28 @@ class InterventionRequest:
 
 
 @dataclass(slots=True)
+class InterventionResponse:
+    decision: Decision
+    intention: str = ""
+
+
+@dataclass(slots=True)
+class MonitorEvent:
+    kind: MonitorEventKind
+    process: ProcessInfo
+    occurred_at: datetime = field(default_factory=datetime.now)
+
+
+@dataclass(slots=True)
+class ActiveUsageSession:
+    rule: Rule
+    process: ProcessInfo
+    triggered_at: datetime
+    started_at: datetime
+    intention: str = ""
+
+
+@dataclass(slots=True)
 class LogEntry:
     timestamp: str
     rule_id: str
@@ -113,6 +140,10 @@ class LogEntry:
     pid: int
     decision: str
     terminated: bool
+    intention: str = ""
+    usage_started_at: str = ""
+    usage_ended_at: str = ""
+    duration_seconds: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -128,4 +159,8 @@ class LogEntry:
             pid=int(data["pid"]),
             decision=str(data["decision"]),
             terminated=bool(data.get("terminated", False)),
+            intention=str(data.get("intention", "")),
+            usage_started_at=str(data.get("usage_started_at", "")),
+            usage_ended_at=str(data.get("usage_ended_at", "")),
+            duration_seconds=int(data.get("duration_seconds", 0)),
         )

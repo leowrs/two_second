@@ -21,5 +21,4 @@ class DiagnosticsLogger:
         }
         with self._lock:
             with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(entry, ensure_ascii=True) + "\n")
-
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")

@@ -5,11 +5,21 @@ from typing import Protocol
 
 from .activity_log import ActivityLogStore
 from .diagnostics import DiagnosticsLogger
-from .models import Decision, InterventionRequest, LogEntry, ProcessInfo, Rule
+from .models import (
+    ActiveUsageSession,
+    Decision,
+    InterventionRequest,
+    InterventionResponse,
+    LogEntry,
+    MonitorEvent,
+    MonitorEventKind,
+    ProcessInfo,
+    Rule,
+)
 
 
 class InterventionGate(Protocol):
-    def present(self, request: InterventionRequest) -> Decision: ...
+    def present(self, request: InterventionRequest) -> InterventionResponse: ...
 
 
 class ProcessController(Protocol):
@@ -23,79 +33,176 @@ class InterventionEngine:
         log_store: ActivityLogStore,
         process_controller: ProcessController,
         diagnostics: DiagnosticsLogger | None = None,
+        ignored_process_ids: set[int] | None = None,
     ) -> None:
         self._gate = gate
         self._log_store = log_store
         self._process_controller = process_controller
         self._diagnostics = diagnostics
+        self._ignored_process_ids = ignored_process_ids or set()
         self._rules: list[Rule] = []
         self._last_triggered: dict[str, datetime] = {}
+        self._active_session: ActiveUsageSession | None = None
+
+    @property
+    def active_session(self) -> ActiveUsageSession | None:
+        return self._active_session
 
     def update_rules(self, rules: list[Rule]) -> None:
         self._rules = list(rules)
 
-    def maybe_handle_process_start(self, process: ProcessInfo) -> list[LogEntry]:
-        now = datetime.now()
+    def handle_event(self, event: MonitorEvent) -> list[LogEntry]:
         entries: list[LogEntry] = []
+        now = event.occurred_at
         self._diagnostics and self._diagnostics.log(
             "process_event",
-            pid=process.pid,
-            process_name=process.name,
-            process_path=process.exe_path,
+            kind=event.kind.value,
+            pid=event.process.pid,
+            process_name=event.process.name,
+            process_path=event.process.exe_path,
         )
-        for rule in self._rules:
-            if not rule.matches(process.name, process.exe_path):
-                continue
+
+        if event.kind == MonitorEventKind.FOREGROUND:
+            if event.process.pid in self._ignored_process_ids:
+                return entries
+            session_entry = self._end_active_session_if_needed(event.process, now)
+            if session_entry is not None:
+                self._log_store.append(session_entry)
+                entries.append(session_entry)
+
+            matched_rule = self._find_matching_rule(event.process)
+            if matched_rule is None:
+                return entries
+
             self._diagnostics and self._diagnostics.log(
                 "rule_matched",
-                rule_id=rule.id,
-                rule_name=rule.name,
-                pid=process.pid,
-                process_name=process.name,
+                rule_id=matched_rule.id,
+                rule_name=matched_rule.name,
+                pid=event.process.pid,
+                process_name=event.process.name,
             )
-            if not self._can_trigger(rule, now):
+            if not self._can_trigger(matched_rule, now):
                 self._diagnostics and self._diagnostics.log(
                     "rule_cooldown_blocked",
-                    rule_id=rule.id,
-                    rule_name=rule.name,
-                    pid=process.pid,
+                    rule_id=matched_rule.id,
+                    rule_name=matched_rule.name,
+                    pid=event.process.pid,
                 )
-                continue
-            self._last_triggered[rule.id] = now
-            request = InterventionRequest(rule=rule, process=process, triggered_at=now)
+                return entries
+
+            request = InterventionRequest(
+                rule=matched_rule,
+                process=event.process,
+                triggered_at=now,
+            )
+            self._last_triggered[matched_rule.id] = now
             self._diagnostics and self._diagnostics.log(
                 "presenting_intervention",
-                rule_id=rule.id,
-                rule_name=rule.name,
-                pid=process.pid,
+                rule_id=matched_rule.id,
+                rule_name=matched_rule.name,
+                pid=event.process.pid,
             )
-            decision = self._gate.present(request)
-            terminated = False
-            if decision == Decision.DISMISS and rule.kill_on_dismiss:
-                terminated = self._process_controller.terminate(process)
-            entry = LogEntry(
-                timestamp=now.isoformat(timespec="seconds"),
-                rule_id=rule.id,
-                rule_name=rule.name,
-                process_name=process.name,
-                process_path=process.exe_path,
-                pid=process.pid,
-                decision=decision.value,
-                terminated=terminated,
-            )
-            self._log_store.append(entry)
-            self._diagnostics and self._diagnostics.log(
-                "intervention_completed",
-                rule_id=rule.id,
-                rule_name=rule.name,
-                pid=process.pid,
-                decision=decision.value,
-                terminated=terminated,
-            )
-            entries.append(entry)
+            response = self._gate.present(request)
+            responded_at = datetime.now()
+            return entries + self._apply_response(request, response, responded_at)
+
         return entries
 
-    def _can_trigger(self, rule: Rule, now: datetime) -> bool:
+    def _find_matching_rule(self, process: ProcessInfo) -> Rule | None:
+        for rule in self._rules:
+            if rule.matches(process.name, process.exe_path):
+                return rule
+        return None
+
+    def _apply_response(
+        self,
+        request: InterventionRequest,
+        response: InterventionResponse,
+        responded_at: datetime,
+    ) -> list[LogEntry]:
+        if response.decision == Decision.CONTINUE:
+            session_start = responded_at if responded_at >= request.triggered_at else request.triggered_at
+            self._active_session = ActiveUsageSession(
+                rule=request.rule,
+                process=request.process,
+                triggered_at=request.triggered_at,
+                started_at=session_start,
+                intention=response.intention,
+            )
+            self._diagnostics and self._diagnostics.log(
+                "usage_session_started",
+                rule_id=request.rule.id,
+                rule_name=request.rule.name,
+                pid=request.process.pid,
+                intention=response.intention,
+                started_at=session_start.isoformat(timespec="seconds"),
+            )
+            return []
+
+        terminated = False
+        if response.decision == Decision.DISMISS and request.rule.kill_on_dismiss:
+            terminated = self._process_controller.terminate(request.process)
+        entry = LogEntry(
+            timestamp=request.triggered_at.isoformat(timespec="seconds"),
+            rule_id=request.rule.id,
+            rule_name=request.rule.name,
+            process_name=request.process.name,
+            process_path=request.process.exe_path,
+            pid=request.process.pid,
+            decision=response.decision.value,
+            terminated=terminated,
+            intention=response.intention,
+        )
+        self._diagnostics and self._diagnostics.log(
+            "intervention_completed",
+            rule_id=request.rule.id,
+            rule_name=request.rule.name,
+            pid=request.process.pid,
+            decision=response.decision.value,
+            terminated=terminated,
+            intention=response.intention,
+        )
+        self._log_store.append(entry)
+        return [entry]
+
+    def _end_active_session_if_needed(self, current_process: ProcessInfo, now) -> LogEntry | None:
+        if self._active_session is None:
+            return None
+        if current_process.pid == self._active_session.process.pid:
+            return None
+
+        session = self._active_session
+        self._active_session = None
+        elapsed_seconds = max(0.0, (now - session.started_at).total_seconds())
+        duration_seconds = int(round(elapsed_seconds))
+        if elapsed_seconds > 0 and duration_seconds == 0:
+            duration_seconds = 1
+        entry = LogEntry(
+            timestamp=session.triggered_at.isoformat(timespec="seconds"),
+            rule_id=session.rule.id,
+            rule_name=session.rule.name,
+            process_name=session.process.name,
+            process_path=session.process.exe_path,
+            pid=session.process.pid,
+            decision=Decision.CONTINUE.value,
+            terminated=False,
+            intention=session.intention,
+            usage_started_at=session.started_at.isoformat(timespec="seconds"),
+            usage_ended_at=now.isoformat(timespec="seconds"),
+            duration_seconds=duration_seconds,
+        )
+        self._diagnostics and self._diagnostics.log(
+            "usage_session_completed",
+            rule_id=session.rule.id,
+            rule_name=session.rule.name,
+            pid=session.process.pid,
+            intention=session.intention,
+            duration_seconds=duration_seconds,
+            ended_at=now.isoformat(timespec="seconds"),
+        )
+        return entry
+
+    def _can_trigger(self, rule: Rule, now) -> bool:
         last = self._last_triggered.get(rule.id)
         if last is None:
             return True

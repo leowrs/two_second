@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from two_second.__main__ import build_parser
+from two_second.activity_log import ActivityLogStore
+from two_second.config import ConfigStore
+from two_second.models import LogEntry, Rule
+from two_second.ui import _format_duration
+
+
+class LocalizationTests(unittest.TestCase):
+    def test_rule_defaults_use_chinese_copy(self) -> None:
+        default_rule = Rule.create()
+        self.assertEqual(default_rule.name, "新规则")
+        self.assertEqual(default_rule.prompt_title, "先停两秒")
+        self.assertEqual(default_rule.prompt_body, "你刚打开了 {app}。现在具体要做什么？")
+        self.assertEqual(default_rule.continue_label, "继续使用")
+        self.assertEqual(default_rule.dismiss_label, "先不用")
+
+    def test_config_store_persists_chinese_text_readably(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            store = ConfigStore(path)
+            store.save(
+                [
+                    Rule.create(
+                        name="飞书提醒",
+                        process_name="Feishu.exe",
+                        prompt_title="先停一下",
+                        prompt_body="你刚打开了 {app}。现在要完成什么？",
+                        continue_label="继续使用",
+                        dismiss_label="先不用",
+                    )
+                ]
+            )
+
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("飞书提醒", text)
+            self.assertIn("先停一下", text)
+            self.assertNotIn("\\u98de\\u4e66", text)
+
+            loaded = store.load()
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(loaded[0].prompt_body, "你刚打开了 {app}。现在要完成什么？")
+
+    def test_activity_log_store_persists_chinese_text_readably(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            store = ActivityLogStore(path)
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:00:00",
+                    rule_id="rule-1",
+                    rule_name="飞书提醒",
+                    process_name="Feishu.exe",
+                    process_path="D:\\Feishu\\app\\Feishu.exe",
+                    pid=1234,
+                    decision="continue",
+                    terminated=False,
+                    intention="回复一条紧急消息",
+                    usage_started_at="2026-04-21T18:00:05",
+                    usage_ended_at="2026-04-21T18:01:05",
+                    duration_seconds=60,
+                )
+            )
+
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("飞书提醒", text)
+            self.assertIn("回复一条紧急消息", text)
+            self.assertNotIn("\\u56de\\u590d", text)
+
+            loaded = store.read_recent(limit=1)
+            self.assertEqual(loaded[0].intention, "回复一条紧急消息")
+
+    def test_cli_help_uses_chinese_copy(self) -> None:
+        help_text = build_parser().format_help()
+        self.assertIn("Windows 桌面版", help_text)
+        self.assertIn("配置与日志目录", help_text)
+
+    def test_format_duration_uses_chinese_units(self) -> None:
+        self.assertEqual(_format_duration(0), "0秒")
+        self.assertEqual(_format_duration(59), "59秒")
+        self.assertEqual(_format_duration(61), "1分1秒")
+        self.assertEqual(_format_duration(3661), "1小时1分1秒")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -14,7 +14,7 @@ class ActivityLogStore:
     def append(self, entry: LogEntry) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry.to_dict(), ensure_ascii=True) + "\n")
+            handle.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
 
     def read_recent(self, limit: int = 200) -> list[LogEntry]:
         if not self.path.exists():
@@ -30,4 +30,5 @@ class ActivityLogStore:
             "total": len(entries),
             "continue": decisions.get("continue", 0),
             "dismiss": decisions.get("dismiss", 0),
+            "tracked_seconds": sum(entry.duration_seconds for entry in entries),
         }

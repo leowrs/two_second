@@ -5,11 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "two-second"
 version = "0.1.0"
-description = "Windows desktop MVP for friction-based app launch interventions."
+description = "面向 Windows 的应用拦截与意图确认桌面 MVP。"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
   "psutil>=6.0",
+]
+
+[project.optional-dependencies]
+build = [
+  "pyinstaller>=6.16,<7",
 ]
 
 [project.scripts]
