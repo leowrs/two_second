@@ -1,81 +1,83 @@
 # one sec-style competitor analysis
 
-Generated on 2026-04-21.
+Re-verified on 2026-04-22 against official product pages.
 
 ## Snapshot
 
-The market splits into two different product philosophies:
+这个市场现在仍然明显分成两类产品：
 
-1. Friction-first products that interrupt impulsive opens and try to reshape habits.
-2. Lock-first products that block apps or websites as strictly as possible.
+1. friction-first：在打开前插入一点点阻力，目标是改变习惯。
+2. lock-first：尽量严厉地阻断应用、网站或整段使用时间。
 
-If `two_second` is meant to feel like one sec on Windows, the useful lane is not "be the harshest blocker". The useful lane is "make Windows app launches intentional with very low setup cost".
+如果 `two_second` 想在 Windows 上更像 one sec，正确位置仍然不是“做最硬的锁”，而是“让 Windows 上的分心入口在打开前多一道有意图的决定”。
 
 ## Competitor matrix
 
-| Product | Core mechanic | Platforms | Pricing signal | Strength | Weakness for our target |
+| Product | Core mechanic | Current platform story | Pricing signal | Strength | Weakness for our target |
 | --- | --- | --- | --- | --- | --- |
-| [one sec](https://one-sec.app/) | Friction before app or website open, with breathing, prompts, re-interventions, scheduling, and optional blocking | iOS, Android, browser, partial desktop coverage | Free for one target app, then subscription/lifetime [FAQ](https://one-sec.app/faq/) | Strongest research-backed habit-change story [Research](https://one-sec.app/research/) | Windows desktop app triggering remains weaker than mobile-first experience |
-| [Jomo](https://jomo.so/) | Sessions, limits, breaks, strict mode, journaling, intentional unlock flows | iPhone, iPad, Mac, Windows waitlist [Features](https://jomo.so/features) | Free tier, annual and lifetime [Pricing](https://jomo.so/pricing) | Rich rule system and "breaks" that resemble one sec-style friction | Windows is still not shipped, so the desktop gap is open |
-| [Opal](https://www.opal.so/) | Focus blocks, app limits, lock difficulty, "mindful open" flows | iPhone, Mac, Android [Site](https://www.opal.so/) | Premium subscription is expensive relative to peers [Pricing](https://www.opal.so/pricing) | Polished brand, strong reports and scheduling | Product leans toward premium focus OS, not simple Windows launch friction |
-| [Freedom](https://freedom.to/) | Cross-device blocking sessions, scheduled blocks, website and app blocking | Mac, Windows, iOS, Android, Chromebook [Pricing](https://freedom.to/pricing) | Freemium plus subscription/lifetime | Strong cross-device sync and scheduling | Mental model is blocking and sync, not micro-intervention at open time |
-| [Cold Turkey](https://getcoldturkey.com/pricing/) | Very hard-to-bypass desktop website and app blocks | Windows, macOS [Pricing](https://getcoldturkey.com/pricing/) | One-time purchase | Excellent Windows credibility and strictness | Deliberately harsh; weak fit if we want a gentler habit loop |
-| [ScreenZen](https://screenzen.co/) | Delay before open, escalating waits, prompts, limits, streaks | Mobile-first, broader platform messaging on site | Donation-supported/free [Site](https://screenzen.co/) | Closest low-cost friction philosophy outside one sec | Windows desktop execution is less clearly established than its mobile offer |
+| [one sec](https://one-sec.app/) | 在应用或网站打开前插入暂停、呼吸、提示、再决定与可选阻断 | iOS、Android、浏览器扩展；Windows 原生桌面不是主战场 | 免费先试 1 个目标，Pro 再解锁更多能力，含订阅/终身 | 研究背书最强，产品叙事非常一致 | Windows 本地桌面触发不是它最强的原生表面 |
+| [Jomo](https://jomo.so/features) | Sessions、limits、breaks、strict mode、reports | iPhone 和 Mac 已可用；Android / Windows 仍在 “coming soon” | 免费层 + 年费 + 终身 + 学生价 | 规则体系很完整，和 one sec 的“intentional unlock”比较接近 | Windows 仍未真正落地，桌面空档还在 |
+| [Opal](https://www.opal.so/pricing) | Focus sessions、app limits、hard locks、mindful open | iPhone、Mac、Android | 免费 + Pro 月付 / 年付 / 终身 | 品牌和设计完成度很高 | 更偏“高级专注 OS”，不是最轻的 Windows 打开前阻力 |
+| [Freedom](https://freedom.to/) | 跨设备 blocking sessions、计划、locked mode、同步 | Mac、Windows、iOS、Android、Chromebook | 免费层 + Premium + Forever 终身 | 跨设备与计划能力非常强 | 心智模型是 block/sync，不是 micro-intervention |
+| [Cold Turkey](https://getcoldturkey.com/pricing/) | 很难绕过的桌面网站/应用阻断 | Windows、macOS | 免费基础版 + Pro 一次性购买 | Windows 桌面可信度强，执行非常硬 | 太偏强制封锁，不像 one sec 的轻阻力 |
+| [ScreenZen](https://screenzen.co/) | 打开前等待、限制打开次数、应用与网站限制 | iPhone、Android | 免费 | 仍然是 one sec 之外最接近“先暂停再打开”的路线之一 | 桌面原生故事较弱，Windows 优势不明显 |
 
 ## What one sec is actually winning on
 
 ### 1. Product story
 
-one sec does not sell "discipline". It sells a tiny pause at the exact moment of impulse. The messaging is consistent across its homepage, FAQ, and research pages: delay the app open, make the user decide again, and let habit change happen from repetition rather than brute force. [Homepage](https://one-sec.app/), [FAQ](https://one-sec.app/faq/)
+one sec 卖的不是“自律”，而是“在冲动打开前，先停一下”。这个表达在官网、FAQ、研究页上仍然一致：让用户在自动动作发生时，再做一次选择。
 
 ### 2. Research credibility
 
-The strongest differentiator is not the breathing animation. It is the research-backed claim that the intervention reduces target-app openings by 57 percent over six weeks, with the "option to dismiss the open attempt" doing the most work. [Research](https://one-sec.app/research/), [PNAS abstract mirror](https://synosys.github.io/publication/phillipp-2023-smartphone/)
+它目前最强的差异化依旧不是动画，而是研究背书。官方研究页仍把“平均减少 57% 的目标应用使用”作为核心证据，这是很多同类产品没有的护城河。
 
 ### 3. Pricing shape
 
-The free tier is intentionally narrow: prove it works on one app, then upgrade for multiple apps and advanced controls. That is a strong onboarding pattern because the user experiences the core value before paying. [FAQ](https://one-sec.app/faq/), [Pro details](https://tutorials.one-sec.app/whats-included-in-one-sec-pro)
+它继续保持“先免费验证 1 个目标是否对你有效，再升级 Pro”的路径。这种定价结构对行为类产品很强，因为用户会先体验到价值，再决定是否付费。
 
 ## Windows opportunity
 
-The clean opportunity is:
+Windows 上的机会仍然成立，而且比之前更清晰：
 
-- Own the "app just opened on Windows" trigger.
-- Keep setup radically simpler than Cold Turkey or FocusMe.
-- Stay gentler than strict blockers, but stricter than browser-only nudges.
-- Start with per-executable launch friction, then add optional hardening later.
+- 抢占“受控应用刚切到前台”这个时刻
+- 安装与配置比 Cold Turkey / Freedom 更轻
+- 体验比强阻断工具温和，但比纯提醒或浏览器插件更直接
+- 从单机、本地、per-executable friction 开始，再考虑更硬的能力
 
-This is attractive because:
+这个机会还成立的原因是：
 
-- Jomo still lists Windows as "coming soon". [Features](https://jomo.so/features)
-- one sec itself does not present Windows desktop as its strongest native surface. [FAQ](https://one-sec.app/faq/)
-- Cold Turkey and Freedom prove that Windows users will install local agents, but those products optimize for blocks, not behaviorally informed pauses. [Cold Turkey pricing](https://getcoldturkey.com/pricing/), [Freedom pricing](https://freedom.to/pricing)
+- Jomo 仍未正式交付 Windows
+- one sec 的主优势仍然不在 Windows 原生桌面
+- Cold Turkey 与 Freedom 证明了 Windows 用户愿意安装本地代理，但它们优化的是阻断，不是行为学意义上的“微阻力”
 
 ## Product implications for `two_second`
 
 ### We should copy
 
-- Trigger on launch, not only on timers.
-- Force a clear second decision: continue or back off.
-- Support per-app countdown, cooldown, and prompt text.
-- Log interventions so the user can see patterns.
+- 在打开前或切到前台时触发
+- 强制进行一次明确的第二次决定
+- 支持每个目标独立的等待时间、冷却时间与文案
+- 记录干预结果，让用户回看模式
 
 ### We should not copy first
 
-- Full multi-platform sync
-- Browser extension complexity
-- Team billing
-- Large content or coaching systems
-- Extreme anti-bypass hardening
+- 全平台同步
+- 团队计费
+- 浏览器扩展生态
+- 大量内容化或教练式系统
+- 极端 anti-bypass 强化
 
 ## Recommended MVP position
 
-`two_second` should position itself as:
+`two_second` 在当前阶段最合理的定位仍然是：
 
-> A Windows-native launch friction app that makes distracting desktop apps intentional before they steal attention.
+> A Windows-native launch/foreground friction app that makes distracting desktop apps intentional before they steal attention.
 
-That gives a narrow and defensible first release:
+更准确地说，是“以 Windows 前台切换触发为主的桌面微阻力工具”。
 
-- better Windows trigger coverage than mobile-first habit apps
-- faster setup than strict blocker suites
-- closer to one sec's behavior-change model than Freedom or Cold Turkey
+这给当前仓库一个仍然成立、而且比较防守型的首发位置：
+
+- 比移动优先的 habit apps 更懂 Windows 本地桌面
+- 比强阻断套件上手更快
+- 比 Freedom / Cold Turkey 更接近 one sec 的行为设计逻辑

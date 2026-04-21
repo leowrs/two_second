@@ -1,26 +1,40 @@
 # two_second
 
-`two_second` is a Windows desktop MVP inspired by one sec. It watches for newly launched apps and immediately inserts a short friction layer before the user continues.
+`two_second` 是一个受 one sec 启发的“先停两秒”项目仓库，目前同时包含：
 
-## What Is Implemented
+- Windows 桌面 MVP
+- Android 原生 MVP
+- iPhone Web / Home Screen PWA
+- 可在 Xcode 中打开的 Capacitor iOS Shell
 
-- Windows desktop control panel built with Tkinter
-- Rule-based monitoring for selected executables
-- Existing background apps are also caught when they become the foreground window
-- Full-screen intervention overlay with countdown
-- "Continue anyway" vs "Not now" decision flow
-- Optional process termination when the user backs off
-- JSON config persistence and JSONL activity log
-- Headless smoke test that proves real process-launch detection
+当前仓库的核心目标不是做一套不可绕过的系统级锁机方案，而是把“打开前先停一下、写下意图、再决定是否继续”的行为设计，落到各个平台上可运行的最小可用版本。
 
-## Project Outputs
+## 项目文档
 
-- Product research: [docs/competitive-analysis.md](docs/competitive-analysis.md)
-- MVP plan: [docs/windows-mvp-plan.md](docs/windows-mvp-plan.md)
-- App source: [src/two_second](src/two_second)
-- Smoke test: [scripts/run_smoke_test.py](scripts/run_smoke_test.py)
+- 产品调研：[docs/competitive-analysis.md](docs/competitive-analysis.md)
+- Windows 方案与现状：[docs/windows-mvp-plan.md](docs/windows-mvp-plan.md)
+- iPhone 路线图：[docs/iphone-version-plan.md](docs/iphone-version-plan.md)
+- Android 子项目说明：[android/README.md](android/README.md)
+- iPhone Web / iOS Shell 说明：[iphone-web/README.md](iphone-web/README.md)
 
-## Quick Start
+## Windows Desktop MVP 已实现
+
+- 基于 Tkinter 的 Windows 桌面控制面板
+- 按规则匹配指定可执行文件
+- 当受控应用切到前台时弹出全屏拦截层
+- 倒计时结束前不能继续
+- 继续前必须填写当前意图
+- 继续后开始记录该应用保持前台状态的时长
+- 放弃时立即写日志，并可按规则选择是否关闭目标进程
+- `config.json`、`interventions.jsonl`、`diagnostics.jsonl` 持久化
+- 自动化冒烟测试、实时前台验证脚本、PyInstaller 便携打包脚本
+
+## Windows 快速开始
+
+前置要求：
+
+- Windows 10/11
+- Python 3.13+
 
 ```powershell
 py -m venv .venv
@@ -30,34 +44,98 @@ python -m pip install -e .
 two-second --data-dir .\.two_second_data
 ```
 
-## Suggested First Manual Demo
+如果你希望把配置和日志留在仓库内，继续使用 `--data-dir .\.two_second_data` 即可；否则默认会写到 `%APPDATA%\TwoSecond`。
 
-1. Launch the app.
-2. Add a rule for `notepad.exe`.
-3. Keep the default 8-second countdown and enable `Close app when dismissed`.
-4. Start Notepad.
-5. The overlay should appear immediately and force a choice.
+## Windows 数据目录
 
-## Automated Verification
+`--data-dir` 指向的目录下会生成：
 
-Run the headless smoke test:
+- `config.json`：规则配置
+- `interventions.jsonl`：放弃/继续/停留时长日志
+- `diagnostics.jsonl`：运行诊断事件，实时验证失败时优先查看
+
+## 打包成 Windows 应用
+
+先安装构建依赖：
+
+```powershell
+python -m pip install -e .[build]
+```
+
+再执行：
+
+```powershell
+python scripts\build_windows_app.py
+```
+
+构建完成后默认产出：
+
+- `dist\two_second.exe`
+- `dist\two_second-windows-v0.1.0.zip`
+
+如果只想生成单文件 exe：
+
+```powershell
+python scripts\build_windows_app.py --no-zip
+```
+
+## Windows 验证
+
+先完成上面的可编辑安装，再执行下面这些验证命令。
+
+单元测试：
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+无界面冒烟测试：
 
 ```powershell
 python scripts\run_smoke_test.py
 ```
 
-It starts the real process monitor, launches a disposable Python child process, confirms the monitor catches the launch, and verifies the engine logs and terminates the target process.
+这个脚本会在引擎层模拟一次完整前台会话，验证意图是否保留，以及离开应用时是否正确写入停留时长。
 
-For a live foreground-window verification against an installed desktop app:
+实时前台验证：
 
 ```powershell
-python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu.exe --process-path D:\Feishu\app\Feishu.exe
+python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu.exe --process-path D:\Feishu\app\Feishu.exe --decision continue --intention "回复一条紧急消息" --stay-seconds 2.5
 ```
 
-That script launches `two_second`, activates the target window, waits for the real overlay to appear, auto-dismisses it, and verifies the resulting log entry.
+说明：
 
-## Notes
+- 这个脚本默认通过仓库里的 `.venv\Scripts\python.exe` 启动 `two_second`。
+- 也就是说，先跑完“快速开始”里的虚拟环境和 `pip install -e .`。
+- 它会激活目标窗口、自动填写意图、切走目标窗口，并检查日志与诊断事件是否同时出现。
 
-- This is an MVP, not a bypass-proof blocker.
-- The current version focuses on the one sec-style friction moment, not enterprise-grade lockout or kernel-level enforcement.
-- For local repo demos, `--data-dir .\.two_second_data` keeps config and logs in the workspace instead of `%APPDATA%`.
+## 建议的首次手动演示
+
+1. 启动 Windows 桌面应用。
+2. 为 `notepad.exe` 添加一条规则。
+3. 保持默认的 8 秒倒计时，并启用“放弃时关闭应用”。
+4. 启动记事本或把记事本切到前台。
+5. 弹窗应出现，并要求填写当前意图。
+6. 输入意图，选择继续，再切到别的窗口。
+7. “活动记录”页签中应看到这次意图和对应的前台停留时长。
+
+## Android 版本
+
+`android/` 是独立的 Android 原生子项目，当前路线是：
+
+- 管理界面用 Jetpack Compose Material 3
+- 检测与拦截依赖 AccessibilityService
+- 拦截层使用 `TYPE_ACCESSIBILITY_OVERLAY`
+- 规则与日志用 DataStore 持久化
+- 可通过 `android\gradlew.bat assembleDebug` 生成调试 APK
+
+详细说明见 [android/README.md](android/README.md)。
+
+## iPhone 版本
+
+`iphone-web/` 当前同时覆盖两种交付形态：
+
+- Home Screen PWA
+- 可在 Xcode 中打开的 Capacitor iOS Shell
+
+当前 iPhone 版仍是“URL / 网站入口先暂停，再决定是否打开”的路线，不是已经接好 Screen Time API 的原生深度拦截器。详细说明见 [iphone-web/README.md](iphone-web/README.md) 和 [docs/iphone-version-plan.md](docs/iphone-version-plan.md)。

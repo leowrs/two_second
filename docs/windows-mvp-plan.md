@@ -1,45 +1,64 @@
-# Windows MVP plan
+# Windows MVP 方案与现状
 
-## Goal
+## 目标
 
-Build a Windows desktop app that detects when a configured executable starts and immediately shows a one sec-style intervention before the user continues.
+构建一个 Windows 桌面应用：当用户把受控应用切到前台时，立即插入 one sec 风格的短暂停顿，要求用户先写下当前意图，再决定是否继续，并在结束使用后记录实际前台停留时长。
 
-## Scope
+## 当前已实现范围
 
-Included:
+- 基于可执行文件名或完整路径的规则匹配
+- 前台窗口切换检测，这是当前真正的拦截触发入口
+- 进程轮询与事件记录，用于辅助检测、诊断和脚本验证
+- 全屏 topmost 拦截层
+- 倒计时后才能继续
+- 继续前必须填写意图
+- 放弃时立即写日志，并可按规则关闭目标进程
+- 继续后在离开目标应用时补写停留时长
+- JSON 配置持久化
+- JSONL 活动日志与诊断日志
+- 自动化冒烟测试与实时前台验证脚本
+- 基于 PyInstaller 的便携打包脚本
 
-- Per-executable rules
-- Launch detection for new processes
-- Foreground-window detection for already running apps that are brought back on screen
-- Full-screen topmost intervention overlay
-- Countdown-based continue flow
-- Dismiss flow that can terminate the launched app
-- Config persistence
-- Activity logging
-- Automated smoke test for detection and intervention pipeline
+## 当前未做范围
 
-Not included in this iteration:
+- Anti-bypass 强化
+- 浏览器扩展或网站级拦截
+- 跨设备同步
+- 安装器 / MSI / 自动升级器
+- 服务级或内核级强制限制
 
-- Anti-bypass hardening
-- Browser blocking
-- Cross-device sync
-- Installer packaging
-- Kernel or service-based enforcement
+说明：
 
-## Architecture
+- “便携 exe 打包”已经实现。
+- “安装器级分发”仍不在当前 MVP 内。
 
-- `monitor.py`: polls Windows processes and emits newly launched processes
-- `engine.py`: matches rules, enforces cooldowns, requests intervention, logs outcomes
-- `ui.py`: Tk desktop control panel and full-screen overlay
-- `config.py`: JSON config store
-- `activity_log.py`: JSONL activity store
-- `process_control.py`: optional terminate/kill flow for dismissed apps
+## 架构
 
-## Acceptance criteria
+- `monitor.py`：进程快照、前台窗口检测、监控线程
+- `engine.py`：规则匹配、冷却判断、拦截决策、会话收尾、日志写入
+- `ui.py`：Tk 管理界面与全屏拦截层
+- `config.py`：配置路径与 JSON 配置存储
+- `activity_log.py`：JSONL 活动日志读写与摘要
+- `diagnostics.py`：运行时诊断事件日志
+- `process_control.py`：按规则终止目标进程
+- `scripts/run_smoke_test.py`：无界面冒烟测试
+- `scripts/verify_live_rule.py`：真实前台场景验证
+- `scripts/build_windows_app.py`：PyInstaller 打包入口
 
-- User can add a rule for an `.exe` from the desktop UI
-- Starting the configured app triggers an intervention within one polling interval
-- Continue is disabled until the countdown finishes
-- Dismiss can close the launched app when enabled
-- Decisions are written to a persistent log
-- `python scripts/run_smoke_test.py` passes locally
+## 验收标准
+
+- 用户可以在桌面 UI 中新增、编辑、删除规则
+- 受控应用切到前台后，会在一个前台轮询周期内触发拦截
+- 继续按钮在倒计时结束前不可用
+- 用户不填写意图时不能继续
+- 放弃会立即写入一条日志
+- 若规则开启“放弃时关闭应用”，则会尝试终止目标进程
+- 继续后，切走到其他前台应用时会写入停留时长
+- `python scripts/run_smoke_test.py` 能通过
+- 安装 `.[build]` 后，`python scripts/build_windows_app.py` 能产出便携 exe
+
+## 现阶段最重要的产品判断
+
+- 当前版本的核心体验是“切到前台时先停一下”，不是“检测进程启动瞬间就强制阻断”
+- 这更接近 one sec 的行为设计目标，也更符合当前 Tk + psutil + Win32 前台检测的实现边界
+- 如果后续要追求更强的“启动即拦”，需要额外引入更底层、更稳定的系统级钩子或启动链控制能力
