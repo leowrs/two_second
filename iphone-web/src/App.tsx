@@ -1,3 +1,5 @@
+import { Browser } from "@capacitor/browser";
+import { Capacitor } from "@capacitor/core";
 import type { CSSProperties, FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -168,7 +170,10 @@ export default function App() {
   const [countdownRemaining, setCountdownRemaining] = useState(0);
   const [intention, setIntention] = useState("");
   const [draft, setDraft] = useState<TargetDraft>(emptyDraft);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const isNativeShell = Capacitor.isNativePlatform();
+  const runtimeLabel = isNativeShell ? "Capacitor iOS Shell" : "Home Screen PWA";
 
   const focusedTarget = focusedTargetId
     ? targets.find((target) => target.id === focusedTargetId) ?? null
@@ -232,12 +237,14 @@ export default function App() {
   function openIntervention(targetId: string) {
     setFocusedTargetId(targetId);
     setIntention("");
+    setLaunchError(null);
   }
 
   function closeIntervention() {
     setFocusedTargetId(null);
     setCountdownRemaining(0);
     setIntention("");
+    setLaunchError(null);
   }
 
   function addDismissedLog(target: Target) {
@@ -252,11 +259,38 @@ export default function App() {
     setLogs((current) => [entry, ...current].slice(0, 60));
   }
 
-  function launchTarget() {
+  async function openTargetUrl(url: string): Promise<"external" | "same-tab"> {
+    try {
+      await Browser.open({
+        url,
+        ...(Capacitor.getPlatform() === "web" ? { windowName: "_blank" } : {}),
+        ...(Capacitor.getPlatform() === "ios" ? { presentationStyle: "fullscreen" as const } : {}),
+      });
+      return "external";
+    } catch (error) {
+      console.error("Failed to open target with Capacitor Browser.", error);
+    }
+
+    const popup = window.open(url, "_blank", "noopener,noreferrer");
+    if (popup) {
+      return "external";
+    }
+
+    return "same-tab";
+  }
+
+  async function launchTarget() {
     if (!focusedTarget || countdownRemaining > 0 || !intention.trim()) {
       return;
     }
 
+    setLaunchError(null);
+
+    const normalizedUrl = focusedTarget.url.startsWith("http")
+      ? focusedTarget.url
+      : `https://${focusedTarget.url}`;
+
+    const openMode = await openTargetUrl(normalizedUrl);
     const openedAt = new Date().toISOString();
     const sessionId = randomId();
 
@@ -279,17 +313,22 @@ export default function App() {
       openedAt,
     };
 
+    const nextLogs = [entry, ...logs].slice(0, 60);
+
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    window.localStorage.setItem(LOGS_KEY, JSON.stringify(nextLogs));
+
     setActiveSession(session);
-    setLogs((current) => [entry, ...current].slice(0, 60));
+    setLogs(nextLogs);
     closeIntervention();
 
-    const normalizedUrl = focusedTarget.url.startsWith("http")
-      ? focusedTarget.url
-      : `https://${focusedTarget.url}`;
-
-    const popup = window.open(normalizedUrl, "_blank", "noopener,noreferrer");
-    if (!popup) {
-      window.location.href = normalizedUrl;
+    if (openMode === "same-tab") {
+      try {
+        window.location.assign(normalizedUrl);
+      } catch (error) {
+        console.error("Failed to navigate to target URL.", error);
+        setLaunchError("目标没有成功打开，请检查当前设备是否允许外部跳转后再试。");
+      }
     }
   }
 
@@ -373,8 +412,8 @@ export default function App() {
         <div className="eyebrow">two_second iPhone</div>
         <h1>先停两秒，再决定这次打开值不值得。</h1>
         <p className="hero-copy">
-          这是一个给 iPhone 用的轻量版本：先写下意图，再打开分心入口。当前版本聚焦
-          Web / PWA 入口，不是系统级 App Shield。
+          这是一个给 iPhone 用的轻量版本：先写下意图，再打开分心入口。当前版本已经支持
+          作为 Xcode 可调试的 Capacitor 原生壳运行，但仍然不是系统级 App Shield。
         </p>
 
         <div className="metrics-strip">
@@ -409,9 +448,13 @@ export default function App() {
         ) : (
           <div className="session-banner session-banner-idle">
             <div>
-              <span className="eyebrow">使用方式</span>
-              <h2>装到主屏幕后再用，会更像真正的手机应用。</h2>
-              <p>Safari 右下角分享，添加到主屏幕。之后把它放在分心 app 附近。</p>
+              <span className="eyebrow">{runtimeLabel}</span>
+              <h2>{isNativeShell ? "当前运行在原生 iOS 壳里，可直接从 Xcode 调试。" : "装到主屏幕后再用，会更像真正的手机应用。"}</h2>
+              <p>
+                {isNativeShell
+                  ? "你现在拿到的是 Web 前端加 Capacitor 容器的组合，后续可以在 iMac 上继续接入更深的 iOS 能力。"
+                  : "Safari 右下角分享，添加到主屏幕。之后把它放在分心 app 附近。迁到 Mac 后也可以直接生成 iOS 原生壳。"}
+              </p>
             </div>
           </div>
         )}
@@ -605,6 +648,8 @@ export default function App() {
                 placeholder="例如：回复导师消息 / 查一个教程 / 找一个链接"
               />
             </label>
+
+            {launchError ? <p className="launch-error">{launchError}</p> : null}
 
             <div className="sheet-meta">
               <span>建议会话：{focusedTarget.sessionMinutes} 分钟</span>

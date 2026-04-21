@@ -363,6 +363,14 @@ button {
   color: rgba(203, 213, 225, 0.68);
 }
 
+.launch-error {
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  background: rgba(127, 29, 29, 0.32);
+  color: #fecaca;
+}
+
 .install-panel {
   grid-template-columns: 1fr auto;
   align-items: end;
