@@ -1,0 +1,474 @@
+:root {
+  font-family: "Space Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  color: #f8fafc;
+  background: #10111a;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(circle at top left, rgba(249, 115, 22, 0.18), transparent 28%),
+    radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 30%),
+    linear-gradient(180deg, #10111a 0%, #0b0d14 100%);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.app-shell {
+  position: relative;
+  overflow-x: hidden;
+  padding:
+    calc(24px + env(safe-area-inset-top))
+    18px
+    calc(32px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 20px;
+}
+
+.ambient {
+  position: absolute;
+  width: 320px;
+  height: 320px;
+  filter: blur(80px);
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.ambient-left {
+  top: 10px;
+  left: -120px;
+  background: rgba(249, 115, 22, 0.6);
+}
+
+.ambient-right {
+  top: 160px;
+  right: -120px;
+  background: rgba(56, 189, 248, 0.46);
+}
+
+.hero-panel,
+.composer-panel,
+.timeline-panel,
+.install-panel,
+.target-card,
+.intervention-sheet,
+.session-banner {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(13, 16, 27, 0.76);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.26);
+}
+
+.hero-panel {
+  border-radius: 30px;
+  padding: 26px 22px 22px;
+  display: grid;
+  gap: 18px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(248, 250, 252, 0.72);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.72rem;
+}
+
+.hero-panel h1,
+.section-head h2,
+.composer-panel h2,
+.timeline-panel h2,
+.install-panel h2,
+.intervention-sheet h2,
+.session-banner h2 {
+  margin: 0;
+  line-height: 1.02;
+}
+
+.hero-panel h1 {
+  font-size: clamp(2.35rem, 9vw, 4.7rem);
+  max-width: 10ch;
+}
+
+.hero-copy,
+.section-head p,
+.composer-panel p,
+.timeline-panel p,
+.install-panel p,
+.intervention-sheet p,
+.target-card p,
+.session-banner p {
+  margin: 0;
+  color: rgba(226, 232, 240, 0.78);
+  line-height: 1.55;
+}
+
+.metrics-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.metrics-strip article {
+  padding: 14px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.metrics-strip span,
+.timeline-meta span,
+.sheet-meta span,
+.target-card dt {
+  font-size: 0.82rem;
+  color: rgba(203, 213, 225, 0.7);
+}
+
+.metrics-strip strong,
+.session-actions strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.15rem;
+}
+
+.session-banner {
+  border-radius: 24px;
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+}
+
+.session-banner-idle {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.12), rgba(56, 189, 248, 0.12));
+}
+
+.session-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.primary-button,
+.primary-link,
+.ghost-button {
+  min-height: 48px;
+  border-radius: 999px;
+  border: none;
+  padding: 0 18px;
+  transition: transform 180ms ease, opacity 180ms ease, background 180ms ease;
+}
+
+.primary-button,
+.primary-link {
+  color: #10111a;
+  background: linear-gradient(135deg, #f8fafc, #fde68a);
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.primary-button:hover,
+.primary-link:hover,
+.ghost-button:hover {
+  transform: translateY(-1px);
+}
+
+.primary-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ghost-button {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.section-head {
+  display: grid;
+  gap: 10px;
+}
+
+.section-head h2 {
+  font-size: clamp(1.6rem, 6vw, 2.6rem);
+  max-width: 12ch;
+}
+
+.target-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.target-card {
+  --accent: #f97316;
+  border-radius: 26px;
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.target-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 48%);
+  pointer-events: none;
+}
+
+.target-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+
+.target-card h3 {
+  margin: 4px 0 0;
+  font-size: 1.35rem;
+}
+
+.target-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.target-card dd {
+  margin: 6px 0 0;
+  font-size: 1rem;
+}
+
+.cooldown-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.15);
+  color: #fecdd3;
+  width: fit-content;
+}
+
+.cooldown-pill-ready {
+  background: rgba(34, 197, 94, 0.14);
+  color: #bbf7d0;
+}
+
+.roadmap-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(248, 250, 252, 0.92);
+}
+
+.two-column {
+  display: grid;
+  gap: 16px;
+}
+
+.composer-panel,
+.timeline-panel,
+.install-panel {
+  border-radius: 28px;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+
+.target-form,
+.timeline-list {
+  display: grid;
+  gap: 12px;
+}
+
+.target-form label,
+.intention-field {
+  display: grid;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: rgba(226, 232, 240, 0.82);
+}
+
+.target-form input,
+.intention-field textarea {
+  width: 100%;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f8fafc;
+  padding: 14px 16px;
+  outline: none;
+}
+
+.intention-field textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.inline-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.timeline-entry {
+  border-radius: 20px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  display: grid;
+  gap: 10px;
+}
+
+.timeline-topline,
+.timeline-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.empty-state {
+  color: rgba(203, 213, 225, 0.68);
+}
+
+.install-panel {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(3, 5, 10, 0.72);
+  backdrop-filter: blur(18px);
+  display: grid;
+  align-items: end;
+  padding: 18px;
+}
+
+.intervention-sheet {
+  border-radius: 30px;
+  padding: 22px;
+  display: grid;
+  gap: 18px;
+}
+
+.breathing-orb {
+  --accent: #f97316;
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at center, color-mix(in srgb, var(--accent) 28%, transparent) 0%, transparent 55%),
+    rgba(255, 255, 255, 0.03);
+}
+
+.orb-core {
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  gap: 8px;
+  background: radial-gradient(circle at top, color-mix(in srgb, var(--accent) 88%, white 8%), #10111a 68%);
+  animation: breathe 3.8s ease-in-out infinite;
+  box-shadow: 0 0 0 20px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.orb-core strong {
+  font-size: 1.5rem;
+}
+
+.orb-core span {
+  width: 11ch;
+  color: rgba(226, 232, 240, 0.78);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.sheet-meta,
+.sheet-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.94);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+@media (min-width: 900px) {
+  .app-shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .target-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .two-column {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .metrics-strip,
+  .target-card dl,
+  .inline-fields,
+  .install-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .sheet-actions,
+  .session-actions,
+  .timeline-topline,
+  .timeline-meta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

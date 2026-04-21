@@ -6,3 +6,5 @@ __pycache__/
 build/
 dist/
 .two_second_data/
+node_modules/
+*.tsbuildinfo

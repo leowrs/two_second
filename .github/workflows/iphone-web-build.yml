@@ -1,0 +1,32 @@
+name: iphone-web-build
+
+on:
+  push:
+    paths:
+      - "iphone-web/**"
+      - "scripts/build_iphone_web.ps1"
+      - ".github/workflows/iphone-web-build.yml"
+  pull_request:
+    paths:
+      - "iphone-web/**"
+      - "scripts/build_iphone_web.ps1"
+      - ".github/workflows/iphone-web-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.12"
+
+      - name: Install dependencies
+        working-directory: iphone-web
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        working-directory: iphone-web
+        run: bun run build
