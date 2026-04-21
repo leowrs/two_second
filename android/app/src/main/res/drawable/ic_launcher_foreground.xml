@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="18dp"
+    android:insetTop="18dp"
+    android:insetRight="18dp"
+    android:insetBottom="18dp">
+    <layer-list>
+        <item>
+            <shape android:shape="oval">
+                <solid android:color="#F59E0B" />
+            </shape>
+        </item>
+        <item
+            android:left="22dp"
+            android:top="22dp"
+            android:right="22dp"
+            android:bottom="22dp">
+            <shape android:shape="rectangle">
+                <corners android:radius="8dp" />
+                <solid android:color="#111827" />
+            </shape>
+        </item>
+    </layer-list>
+</inset>

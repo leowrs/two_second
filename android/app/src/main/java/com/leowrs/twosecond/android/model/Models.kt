@@ -1,0 +1,129 @@
+package com.leowrs.twosecond.android.model
+
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+const val DEFAULT_PROMPT_TITLE = "先停两秒"
+const val DEFAULT_PROMPT_BODY = "你刚打开了 {app}。现在具体要做什么？"
+const val DEFAULT_CONTINUE_LABEL = "继续使用"
+const val DEFAULT_DISMISS_LABEL = "先不用"
+const val DEFAULT_DELAY_SECONDS = 8
+const val DEFAULT_COOLDOWN_SECONDS = 45
+
+enum class Decision(val wireValue: String) {
+    CONTINUE("continue"),
+    DISMISS("dismiss"),
+}
+
+data class AppRule(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val packageName: String,
+    val promptTitle: String = DEFAULT_PROMPT_TITLE,
+    val promptBody: String = DEFAULT_PROMPT_BODY,
+    val continueLabel: String = DEFAULT_CONTINUE_LABEL,
+    val dismissLabel: String = DEFAULT_DISMISS_LABEL,
+    val delaySeconds: Int = DEFAULT_DELAY_SECONDS,
+    val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
+    val dismissToHome: Boolean = true,
+    val enabled: Boolean = true,
+) {
+    fun matches(packageName: String): Boolean {
+        return enabled && this.packageName.equals(packageName, ignoreCase = true)
+    }
+
+    companion object {
+        fun defaultForApp(packageName: String, appLabel: String): AppRule {
+            return AppRule(
+                name = appLabel.ifBlank { packageName },
+                packageName = packageName,
+            )
+        }
+    }
+}
+
+data class UsageLogEntry(
+    val timestamp: String,
+    val ruleId: String,
+    val ruleName: String,
+    val packageName: String,
+    val appLabel: String,
+    val decision: String,
+    val dismissedToHome: Boolean,
+    val intention: String = "",
+    val usageStartedAt: String = "",
+    val usageEndedAt: String = "",
+    val durationSeconds: Int = 0,
+)
+
+data class ActiveUsageSession(
+    val rule: AppRule,
+    val packageName: String,
+    val appLabel: String,
+    val triggeredAt: Instant,
+    val startedAt: Instant,
+    val intention: String,
+)
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+)
+
+data class AppSummary(
+    val total: Int = 0,
+    val continueCount: Int = 0,
+    val dismissCount: Int = 0,
+    val trackedSeconds: Int = 0,
+)
+
+data class MainUiState(
+    val isAccessibilityServiceEnabled: Boolean = false,
+    val rules: List<AppRule> = emptyList(),
+    val logs: List<UsageLogEntry> = emptyList(),
+    val installedApps: List<InstalledApp> = emptyList(),
+    val summary: AppSummary = AppSummary(),
+)
+
+fun List<UsageLogEntry>.toSummary(): AppSummary {
+    return AppSummary(
+        total = size,
+        continueCount = count { it.decision == Decision.CONTINUE.wireValue },
+        dismissCount = count { it.decision == Decision.DISMISS.wireValue },
+        trackedSeconds = sumOf { it.durationSeconds },
+    )
+}
+
+fun formatPrompt(template: String, appLabel: String, packageName: String): String {
+    return template
+        .replace("{app}", appLabel)
+        .replace("{package}", packageName)
+}
+
+fun formatDuration(seconds: Int): String {
+    if (seconds <= 0) {
+        return "0秒"
+    }
+    val duration = Duration.ofSeconds(seconds.toLong())
+    val hours = duration.toHours()
+    val minutes = duration.minusHours(hours).toMinutes()
+    val remainingSeconds = duration.minusHours(hours).minusMinutes(minutes).seconds
+    return buildString {
+        if (hours > 0) append("${hours}小时")
+        if (minutes > 0) append("${minutes}分")
+        if (remainingSeconds > 0 || isEmpty()) append("${remainingSeconds}秒")
+    }
+}
+
+fun formatTimestamp(instantText: String): String {
+    return try {
+        val formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+            .withZone(ZoneId.systemDefault())
+        formatter.format(Instant.parse(instantText))
+    } catch (_: Exception) {
+        instantText
+    }
+}
