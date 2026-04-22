@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from two_second.activity_log import ActivityLogStore
+from two_second.models import LogEntry
+
+
+class ActivityLogStoreTests(unittest.TestCase):
+    def test_log_entry_from_dict_defaults_missing_category_to_empty_string(self) -> None:
+        entry = LogEntry.from_dict(
+            {
+                "timestamp": "2026-04-21T18:00:00",
+                "rule_id": "rule-1",
+                "rule_name": "飞书提醒",
+                "process_name": "Feishu.exe",
+                "process_path": "D:/Feishu/Feishu.exe",
+                "pid": 1234,
+                "decision": "continue",
+                "terminated": False,
+                "intention": "回复消息",
+                "duration_seconds": 30,
+            }
+        )
+
+        self.assertEqual(entry.intention_category, "")
+
+    def test_read_recent_supports_legacy_rows_without_category(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_text(
+                json.dumps(
+                    {
+                        "timestamp": "2026-04-21T18:00:00",
+                        "rule_id": "rule-1",
+                        "rule_name": "飞书提醒",
+                        "process_name": "Feishu.exe",
+                        "process_path": "D:/Feishu/Feishu.exe",
+                        "pid": 1234,
+                        "decision": "dismiss",
+                        "terminated": True,
+                        "intention": "先看一下",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].intention_category, "")
+            self.assertEqual(entries[0].intention, "先看一下")
+
+    def test_summarize_returns_top_categories_targets_and_impulse_opens(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            entries = [
+                LogEntry(
+                    timestamp="2026-04-21T18:00:00",
+                    rule_id="rule-1",
+                    rule_name="微信",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=1,
+                    decision="continue",
+                    terminated=False,
+                    intention="回客户",
+                    intention_category="回复消息",
+                    duration_seconds=120,
+                ),
+                LogEntry(
+                    timestamp="2026-04-21T18:05:00",
+                    rule_id="rule-1",
+                    rule_name="微信",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=2,
+                    decision="dismiss",
+                    terminated=True,
+                    intention="看一眼",
+                    intention_category="看通知",
+                ),
+                LogEntry(
+                    timestamp="2026-04-21T18:10:00",
+                    rule_id="rule-2",
+                    rule_name="小红书",
+                    process_name="XHS.exe",
+                    process_path="C:/XHS.exe",
+                    pid=3,
+                    decision="dismiss",
+                    terminated=True,
+                    intention="随便刷刷",
+                    intention_category="随便看看",
+                ),
+                LogEntry(
+                    timestamp="2026-04-21T18:15:00",
+                    rule_id="rule-2",
+                    rule_name="小红书",
+                    process_name="XHS.exe",
+                    process_path="C:/XHS.exe",
+                    pid=4,
+                    decision="continue",
+                    terminated=False,
+                    intention="摸鱼",
+                    intention_category="无聊/拖延",
+                    duration_seconds=15,
+                ),
+                LogEntry(
+                    timestamp="2026-04-21T18:20:00",
+                    rule_id="rule-3",
+                    rule_name="浏览器",
+                    process_name="Chrome.exe",
+                    process_path="C:/Chrome.exe",
+                    pid=5,
+                    decision="continue",
+                    terminated=False,
+                    intention="查资料",
+                ),
+            ]
+            for entry in entries:
+                store.append(entry)
+
+            summary = store.summarize()
+
+            self.assertEqual(summary["total"], 5)
+            self.assertEqual(summary["continue"], 3)
+            self.assertEqual(summary["dismiss"], 2)
+            self.assertEqual(summary["tracked_seconds"], 135)
+            self.assertEqual(summary["impulse_opens"], 2)
+            self.assertEqual(
+                summary["top_categories"],
+                [
+                    {"category": "回复消息", "count": 1},
+                    {"category": "看通知", "count": 1},
+                    {"category": "随便看看", "count": 1},
+                ],
+            )
+            self.assertEqual(
+                summary["top_targets"],
+                [
+                    {"target": "微信", "count": 2},
+                    {"target": "小红书", "count": 2},
+                    {"target": "浏览器", "count": 1},
+                ],
+            )
+
+    def test_summarize_uses_uncategorized_fallback_for_legacy_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:20:00",
+                    rule_id="rule-3",
+                    rule_name="浏览器",
+                    process_name="Chrome.exe",
+                    process_path="C:/Chrome.exe",
+                    pid=5,
+                    decision="continue",
+                    terminated=False,
+                    intention="查资料",
+                )
+            )
+
+            summary = store.summarize()
+
+            self.assertEqual(summary["top_categories"], [{"category": "未分类", "count": 1}])
+            self.assertEqual(summary["impulse_opens"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

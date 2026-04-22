@@ -7,7 +7,7 @@ from pathlib import Path
 from two_second.__main__ import build_parser
 from two_second.activity_log import ActivityLogStore
 from two_second.config import ConfigStore
-from two_second.models import LogEntry, Rule
+from two_second.models import LogEntry, Rule, SUPPORTED_INTENTION_CATEGORIES
 from two_second.ui import _format_duration
 
 
@@ -19,6 +19,12 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(default_rule.prompt_body, "你刚打开了 {app}。现在具体要做什么？")
         self.assertEqual(default_rule.continue_label, "继续使用")
         self.assertEqual(default_rule.dismiss_label, "先不用")
+
+    def test_supported_intention_categories_use_chinese_copy(self) -> None:
+        self.assertEqual(
+            SUPPORTED_INTENTION_CATEGORIES,
+            ("回复消息", "处理工作", "查资料", "看通知", "随便看看", "无聊/拖延"),
+        )
 
     def test_config_store_persists_chinese_text_readably(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -61,6 +67,7 @@ class LocalizationTests(unittest.TestCase):
                     decision="continue",
                     terminated=False,
                     intention="回复一条紧急消息",
+                    intention_category="回复消息",
                     usage_started_at="2026-04-21T18:00:05",
                     usage_ended_at="2026-04-21T18:01:05",
                     duration_seconds=60,
@@ -70,10 +77,12 @@ class LocalizationTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertIn("飞书提醒", text)
             self.assertIn("回复一条紧急消息", text)
+            self.assertIn("回复消息", text)
             self.assertNotIn("\\u56de\\u590d", text)
 
             loaded = store.read_recent(limit=1)
             self.assertEqual(loaded[0].intention, "回复一条紧急消息")
+            self.assertEqual(loaded[0].intention_category, "回复消息")
 
     def test_cli_help_uses_chinese_copy(self) -> None:
         help_text = build_parser().format_help()

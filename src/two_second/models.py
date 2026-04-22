@@ -14,6 +14,14 @@ DEFAULT_CONTINUE_LABEL = "继续使用"
 DEFAULT_DISMISS_LABEL = "先不用"
 DEFAULT_DELAY_SECONDS = 8
 DEFAULT_COOLDOWN_SECONDS = 45
+SUPPORTED_INTENTION_CATEGORIES = (
+    "回复消息",
+    "处理工作",
+    "查资料",
+    "看通知",
+    "随便看看",
+    "无聊/拖延",
+)
 
 
 class Decision(str, Enum):
@@ -112,6 +120,7 @@ class InterventionRequest:
 class InterventionResponse:
     decision: Decision
     intention: str = ""
+    intention_category: str = ""
 
 
 @dataclass(slots=True)
@@ -128,6 +137,7 @@ class ActiveUsageSession:
     triggered_at: datetime
     started_at: datetime
     intention: str = ""
+    intention_category: str = ""
 
 
 @dataclass(slots=True)
@@ -141,6 +151,7 @@ class LogEntry:
     decision: str
     terminated: bool
     intention: str = ""
+    intention_category: str = ""
     usage_started_at: str = ""
     usage_ended_at: str = ""
     duration_seconds: int = 0
@@ -160,6 +171,7 @@ class LogEntry:
             decision=str(data["decision"]),
             terminated=bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
+            intention_category=str(data.get("intention_category", "")),
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
             duration_seconds=int(data.get("duration_seconds", 0)),

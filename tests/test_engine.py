@@ -63,7 +63,11 @@ class EngineTests(unittest.TestCase):
 
     def test_engine_logs_and_terminates_dismissed_process(self) -> None:
         gate = RecordingGate(
-            InterventionResponse(decision=Decision.DISMISS, intention="Check one status")
+            InterventionResponse(
+                decision=Decision.DISMISS,
+                intention="Check one status",
+                intention_category="看通知",
+            )
         )
         controller = FakeController()
         engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
@@ -78,6 +82,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].decision, "dismiss")
         self.assertEqual(entries[0].intention, "Check one status")
+        self.assertEqual(entries[0].intention_category, "看通知")
         self.assertEqual(controller.terminated, [42])
 
         second_entries = engine.handle_event(
@@ -91,7 +96,11 @@ class EngineTests(unittest.TestCase):
 
     def test_engine_records_intention_and_duration_when_session_ends(self) -> None:
         gate = RecordingGate(
-            InterventionResponse(decision=Decision.CONTINUE, intention="Reply to one message")
+            InterventionResponse(
+                decision=Decision.CONTINUE,
+                intention="Reply to one message",
+                intention_category="回复消息",
+            )
         )
         controller = FakeController()
         engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
@@ -110,6 +119,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(first_entries, [])
         self.assertIsNotNone(engine.active_session)
         self.assertEqual(engine.active_session.intention, "Reply to one message")
+        self.assertEqual(engine.active_session.intention_category, "回复消息")
 
         end = start + timedelta(seconds=95)
         second_entries = engine.handle_event(
@@ -123,6 +133,7 @@ class EngineTests(unittest.TestCase):
         session_entry = second_entries[0]
         self.assertEqual(session_entry.decision, "continue")
         self.assertEqual(session_entry.intention, "Reply to one message")
+        self.assertEqual(session_entry.intention_category, "回复消息")
         self.assertEqual(session_entry.duration_seconds, 90)
         self.assertEqual(session_entry.usage_started_at, "2026-04-21T11:00:05")
         self.assertEqual(session_entry.usage_ended_at, "2026-04-21T11:01:35")

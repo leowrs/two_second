@@ -128,6 +128,7 @@ class InterventionEngine:
                 triggered_at=request.triggered_at,
                 started_at=session_start,
                 intention=response.intention,
+                intention_category=response.intention_category,
             )
             self._diagnostics and self._diagnostics.log(
                 "usage_session_started",
@@ -152,6 +153,7 @@ class InterventionEngine:
             decision=response.decision.value,
             terminated=terminated,
             intention=response.intention,
+            intention_category=response.intention_category,
         )
         self._diagnostics and self._diagnostics.log(
             "intervention_completed",
@@ -187,6 +189,7 @@ class InterventionEngine:
             decision=Decision.CONTINUE.value,
             terminated=False,
             intention=session.intention,
+            intention_category=session.intention_category,
             usage_started_at=session.started_at.isoformat(timespec="seconds"),
             usage_ended_at=now.isoformat(timespec="seconds"),
             duration_seconds=duration_seconds,
