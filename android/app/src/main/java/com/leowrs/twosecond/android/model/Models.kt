@@ -105,6 +105,29 @@ fun applyRuleTemplate(rule: AppRule, templateId: String): AppRule {
     )
 }
 
+fun calculateBalanceScore(
+    total: Int,
+    dismiss: Int,
+    impulse: Int,
+    reviewCompleted: Int,
+    reviewUnnecessary: Int,
+    reviewTotal: Int,
+): Int {
+    if (total <= 0) {
+        return 0
+    }
+    val dismissPct = roundedPercentage(dismiss, total)
+    val focusPct = 100 - roundedPercentage(impulse, total)
+    val reviewFocusPct = if (reviewTotal > 0) {
+        roundedPercentage(reviewCompleted + reviewUnnecessary, reviewTotal)
+    } else {
+        50
+    }
+    var score = ((dismissPct * 35) + (focusPct * 25) + (reviewFocusPct * 25)) / 100
+    score += minOf(total, 5) * 3
+    return score.coerceIn(0, 100)
+}
+
 data class IntentionCategoryOption(
     val wireValue: String,
     val label: String = wireValue,
@@ -214,6 +237,7 @@ data class AppSummary(
     val todayDismissCount: Int = 0,
     val todayTrackedSeconds: Int = 0,
     val todayImpulseOpenCount: Int = 0,
+    val todayBalanceScore: Int = 0,
     val reviewCompletedCount: Int = 0,
     val reviewDriftedCount: Int = 0,
     val reviewUnnecessaryCount: Int = 0,
@@ -262,6 +286,7 @@ internal object ClockHolder {
 fun List<UsageLogEntry>.toSummary(): AppSummary {
     val today = LocalDate.now(ClockHolder.clock)
     val todayEntries = filter { it.countsForDate(today) }
+    val todayReviewEntries = todayEntries.filter { it.sessionOutcome in SUPPORTED_SESSION_OUTCOMES }
     return AppSummary(
         total = size,
         continueCount = count { it.decision == Decision.CONTINUE.wireValue },
@@ -272,6 +297,14 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
         todayDismissCount = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
         todayTrackedSeconds = todayEntries.sumOf { it.trackedSecondsForDate(today) },
         todayImpulseOpenCount = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
+        todayBalanceScore = calculateBalanceScore(
+            total = todayEntries.size,
+            dismiss = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
+            impulse = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
+            reviewCompleted = todayReviewEntries.count { it.sessionOutcome == SESSION_OUTCOME_COMPLETED },
+            reviewUnnecessary = todayReviewEntries.count { it.sessionOutcome == SESSION_OUTCOME_UNNECESSARY },
+            reviewTotal = todayReviewEntries.size,
+        ),
         reviewCompletedCount = count { it.sessionOutcome == SESSION_OUTCOME_COMPLETED },
         reviewDriftedCount = count { it.sessionOutcome == SESSION_OUTCOME_DRIFTED },
         reviewUnnecessaryCount = count { it.sessionOutcome == SESSION_OUTCOME_UNNECESSARY },

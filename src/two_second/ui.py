@@ -157,6 +157,7 @@ def _build_summary_text(summary: dict[str, object]) -> str:
     today_line = (
         f"今日 {int(summary.get('today_total', 0))} | 继续 {int(summary.get('today_continue', 0))} | "
         f"放弃 {int(summary.get('today_dismiss', 0))} | 冲动打开 {int(summary.get('today_impulse_opens', 0))} | "
+        f"平衡分 {int(summary.get('today_balance_score', 0))} | "
         f"已记录 {_format_duration(today_tracked_seconds)}"
     )
     totals_line = (

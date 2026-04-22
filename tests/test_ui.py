@@ -116,6 +116,7 @@ class UiFormattingTests(unittest.TestCase):
                 "today_dismiss": 1,
                 "today_tracked_seconds": 65,
                 "today_impulse_opens": 1,
+                "today_balance_score": 61,
                 "total": 7,
                 "continue": 4,
                 "dismiss": 3,
@@ -157,7 +158,7 @@ class UiFormattingTests(unittest.TestCase):
             }
         )
 
-        self.assertIn("今日 3 | 继续 2 | 放弃 1 | 冲动打开 1 | 已记录 1分5秒", text)
+        self.assertIn("今日 3 | 继续 2 | 放弃 1 | 冲动打开 1 | 平衡分 61 | 已记录 1分5秒", text)
         self.assertIn("总计 7 | 继续 4 | 放弃 3 | 冲动打开 2 | 已记录 2分5秒", text)
         self.assertIn("复盘：完成 1 | 跑偏 1 | 没必要 0", text)
         self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)

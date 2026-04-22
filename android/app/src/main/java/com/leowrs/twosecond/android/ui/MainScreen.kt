@@ -264,6 +264,7 @@ private fun SummaryCard(summary: AppSummary) {
                 SummaryChip("放弃 ${summary.todayDismissCount}")
                 SummaryChip("记录 ${formatDuration(summary.todayTrackedSeconds)}")
                 SummaryChip("冲动打开 ${summary.todayImpulseOpenCount}")
+                SummaryChip("平衡分 ${summary.todayBalanceScore}")
             }
             Text(
                 "累计",

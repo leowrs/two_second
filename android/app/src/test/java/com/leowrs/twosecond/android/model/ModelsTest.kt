@@ -54,6 +54,21 @@ class ModelsTest {
     }
 
     @Test
+    fun calculate_balance_score_uses_dismiss_impulse_and_review_mix() {
+        assertEquals(
+            60,
+            calculateBalanceScore(
+                total = 5,
+                dismiss = 2,
+                impulse = 2,
+                reviewCompleted = 1,
+                reviewUnnecessary = 1,
+                reviewTotal = 3,
+            ),
+        )
+    }
+
+    @Test
     fun summary_counts_continue_dismiss_duration_and_rich_analytics() {
         val originalClock = ClockHolder.clock
         try {
@@ -127,6 +142,7 @@ class ModelsTest {
             assertEquals(2, summary.todayDismissCount)
             assertEquals(155, summary.todayTrackedSeconds)
             assertEquals(3, summary.todayImpulseOpenCount)
+            assertEquals(55, summary.todayBalanceScore)
             assertEquals(1, summary.reviewCompletedCount)
             assertEquals(1, summary.reviewDriftedCount)
             assertEquals(1, summary.reviewUnnecessaryCount)
@@ -287,6 +303,7 @@ class ModelsTest {
             assertEquals(0, summary.todayDismissCount)
             assertEquals(305, summary.todayTrackedSeconds)
             assertEquals(1, summary.todayImpulseOpenCount)
+            assertEquals(28, summary.todayBalanceScore)
             assertEquals(310, summary.targetEffectiveness.single().averageDurationSeconds)
             assertEquals("23:00-23:59", summary.highRiskHours.single().label)
             assertEquals(1, summary.reviewCompletedCount)

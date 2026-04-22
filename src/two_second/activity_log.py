@@ -42,6 +42,11 @@ class ActivityLogStore:
         ]
         decisions = Counter(entry.decision for entry in entries)
         today_decisions = Counter(entry.decision for entry in today_entries)
+        today_review_counts = Counter(
+            entry.session_outcome
+            for entry in today_entries
+            if entry.session_outcome in SUPPORTED_SESSION_OUTCOMES
+        )
         category_counts = Counter(
             entry.intention_category or UNCATEGORIZED_LABEL for entry in entries
         )
@@ -65,6 +70,16 @@ class ActivityLogStore:
             "today_dismiss": today_decisions.get("dismiss", 0),
             "today_tracked_seconds": sum(
                 _entry_tracked_seconds_for_date(entry, today) for entry in today_entries
+            ),
+            "today_balance_score": _calculate_balance_score(
+                total=len(today_entries),
+                dismiss=today_decisions.get("dismiss", 0),
+                impulse=sum(
+                    1 for entry in today_entries if entry.intention_category in IMPULSE_CATEGORIES
+                ),
+                review_completed=today_review_counts.get(SESSION_OUTCOME_COMPLETED, 0),
+                review_unnecessary=today_review_counts.get(SESSION_OUTCOME_UNNECESSARY, 0),
+                review_total=sum(today_review_counts.values()),
             ),
             "review_completed": review_counts.get(SESSION_OUTCOME_COMPLETED, 0),
             "review_drifted": review_counts.get(SESSION_OUTCOME_DRIFTED, 0),
@@ -195,6 +210,28 @@ def _rounded_percentage(count: int, total: int) -> int:
     if total <= 0:
         return 0
     return (count * 100 + total // 2) // total
+
+
+def _calculate_balance_score(
+    total: int,
+    dismiss: int,
+    impulse: int,
+    review_completed: int,
+    review_unnecessary: int,
+    review_total: int,
+) -> int:
+    if total <= 0:
+        return 0
+    dismiss_pct = _rounded_percentage(dismiss, total)
+    focus_pct = 100 - _rounded_percentage(impulse, total)
+    review_focus_pct = (
+        _rounded_percentage(review_completed + review_unnecessary, review_total)
+        if review_total > 0
+        else 50
+    )
+    score = ((dismiss_pct * 35) + (focus_pct * 25) + (review_focus_pct * 25)) // 100
+    score += min(total, 5) * 3
+    return max(0, min(100, score))
 
 
 def _local_date_from_text(value: str) -> date | None:
