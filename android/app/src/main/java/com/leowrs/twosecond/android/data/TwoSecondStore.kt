@@ -14,10 +14,19 @@ import com.leowrs.twosecond.android.model.DEFAULT_DISMISS_LABEL
 import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_BODY
 import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_TITLE
 import com.leowrs.twosecond.android.model.UsageLogEntry
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 
 private val Context.twoSecondDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "two_second_android",
@@ -25,6 +34,7 @@ private val Context.twoSecondDataStore: DataStore<Preferences> by preferencesDat
 
 private val RULES_JSON_KEY = stringPreferencesKey("rules_json")
 private val LOGS_JSON_KEY = stringPreferencesKey("logs_json")
+private val storeJson = Json { ignoreUnknownKeys = true }
 
 class TwoSecondStore private constructor(
     private val context: Context,
@@ -96,23 +106,23 @@ private fun parseRules(raw: String?): List<AppRule> {
         return emptyList()
     }
     return runCatching {
-        val jsonArray = JSONArray(raw)
+        val jsonArray = storeJson.parseToJsonElement(raw).jsonArray
         buildList {
-            for (index in 0 until jsonArray.length()) {
-                val item = jsonArray.getJSONObject(index)
+            for (item in jsonArray) {
+                val jsonObject = item.jsonObject
                 add(
                     AppRule(
-                        id = item.optString("id"),
-                        name = item.optString("name"),
-                        packageName = item.optString("packageName"),
-                        promptTitle = item.optString("promptTitle").ifBlank { DEFAULT_PROMPT_TITLE },
-                        promptBody = item.optString("promptBody").ifBlank { DEFAULT_PROMPT_BODY },
-                        continueLabel = item.optString("continueLabel").ifBlank { DEFAULT_CONTINUE_LABEL },
-                        dismissLabel = item.optString("dismissLabel").ifBlank { DEFAULT_DISMISS_LABEL },
-                        delaySeconds = item.optInt("delaySeconds", DEFAULT_DELAY_SECONDS),
-                        cooldownSeconds = item.optInt("cooldownSeconds", DEFAULT_COOLDOWN_SECONDS),
-                        dismissToHome = item.optBoolean("dismissToHome", true),
-                        enabled = item.optBoolean("enabled", true),
+                        id = jsonObject.stringOrEmpty("id"),
+                        name = jsonObject.stringOrEmpty("name"),
+                        packageName = jsonObject.stringOrEmpty("packageName"),
+                        promptTitle = jsonObject.stringOrEmpty("promptTitle").ifBlank { DEFAULT_PROMPT_TITLE },
+                        promptBody = jsonObject.stringOrEmpty("promptBody").ifBlank { DEFAULT_PROMPT_BODY },
+                        continueLabel = jsonObject.stringOrEmpty("continueLabel").ifBlank { DEFAULT_CONTINUE_LABEL },
+                        dismissLabel = jsonObject.stringOrEmpty("dismissLabel").ifBlank { DEFAULT_DISMISS_LABEL },
+                        delaySeconds = jsonObject.intOrDefault("delaySeconds", DEFAULT_DELAY_SECONDS),
+                        cooldownSeconds = jsonObject.intOrDefault("cooldownSeconds", DEFAULT_COOLDOWN_SECONDS),
+                        dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
+                        enabled = jsonObject.booleanOrDefault("enabled", true),
                     )
                 )
             }
@@ -121,25 +131,25 @@ private fun parseRules(raw: String?): List<AppRule> {
 }
 
 private fun encodeRules(rules: List<AppRule>): String {
-    val array = JSONArray()
-    rules.forEach { rule ->
-        array.put(
-            JSONObject().apply {
-                put("id", rule.id)
-                put("name", rule.name)
-                put("packageName", rule.packageName)
-                put("promptTitle", rule.promptTitle)
-                put("promptBody", rule.promptBody)
-                put("continueLabel", rule.continueLabel)
-                put("dismissLabel", rule.dismissLabel)
-                put("delaySeconds", rule.delaySeconds)
-                put("cooldownSeconds", rule.cooldownSeconds)
-                put("dismissToHome", rule.dismissToHome)
-                put("enabled", rule.enabled)
-            }
-        )
-    }
-    return array.toString()
+    return buildJsonArray {
+        rules.forEach { rule ->
+            add(
+                buildJsonObject {
+                    put("id", JsonPrimitive(rule.id))
+                    put("name", JsonPrimitive(rule.name))
+                    put("packageName", JsonPrimitive(rule.packageName))
+                    put("promptTitle", JsonPrimitive(rule.promptTitle))
+                    put("promptBody", JsonPrimitive(rule.promptBody))
+                    put("continueLabel", JsonPrimitive(rule.continueLabel))
+                    put("dismissLabel", JsonPrimitive(rule.dismissLabel))
+                    put("delaySeconds", JsonPrimitive(rule.delaySeconds))
+                    put("cooldownSeconds", JsonPrimitive(rule.cooldownSeconds))
+                    put("dismissToHome", JsonPrimitive(rule.dismissToHome))
+                    put("enabled", JsonPrimitive(rule.enabled))
+                }
+            )
+        }
+    }.toString()
 }
 
 internal fun parseLogs(raw: String?): List<UsageLogEntry> {
@@ -147,24 +157,24 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
         return emptyList()
     }
     return runCatching {
-        val jsonArray = JSONArray(raw)
+        val jsonArray = storeJson.parseToJsonElement(raw).jsonArray
         buildList {
-            for (index in 0 until jsonArray.length()) {
-                val item = jsonArray.getJSONObject(index)
+            for (item in jsonArray) {
+                val jsonObject = item.jsonObject
                 add(
                     UsageLogEntry(
-                        timestamp = item.optString("timestamp"),
-                        ruleId = item.optString("ruleId"),
-                        ruleName = item.optString("ruleName"),
-                        packageName = item.optString("packageName"),
-                        appLabel = item.optString("appLabel"),
-                        decision = item.optString("decision"),
-                        dismissedToHome = item.optBoolean("dismissedToHome", false),
-                        intention = item.optString("intention"),
-                        intentionCategory = item.optString("intentionCategory"),
-                        usageStartedAt = item.optString("usageStartedAt"),
-                        usageEndedAt = item.optString("usageEndedAt"),
-                        durationSeconds = item.optInt("durationSeconds"),
+                        timestamp = jsonObject.stringOrEmpty("timestamp"),
+                        ruleId = jsonObject.stringOrEmpty("ruleId"),
+                        ruleName = jsonObject.stringOrEmpty("ruleName"),
+                        packageName = jsonObject.stringOrEmpty("packageName"),
+                        appLabel = jsonObject.stringOrEmpty("appLabel"),
+                        decision = jsonObject.stringOrEmpty("decision"),
+                        dismissedToHome = jsonObject.booleanOrDefault("dismissedToHome", false),
+                        intention = jsonObject.stringOrEmpty("intention"),
+                        intentionCategory = jsonObject.stringOrEmpty("intentionCategory"),
+                        usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
+                        usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
+                        durationSeconds = jsonObject.intOrDefault("durationSeconds", 0),
                     )
                 )
             }
@@ -173,24 +183,33 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
 }
 
 internal fun encodeLogs(logs: List<UsageLogEntry>): String {
-    val array = JSONArray()
-    logs.forEach { log ->
-        array.put(
-            JSONObject().apply {
-                put("timestamp", log.timestamp)
-                put("ruleId", log.ruleId)
-                put("ruleName", log.ruleName)
-                put("packageName", log.packageName)
-                put("appLabel", log.appLabel)
-                put("decision", log.decision)
-                put("dismissedToHome", log.dismissedToHome)
-                put("intention", log.intention)
-                put("intentionCategory", log.intentionCategory)
-                put("usageStartedAt", log.usageStartedAt)
-                put("usageEndedAt", log.usageEndedAt)
-                put("durationSeconds", log.durationSeconds)
-            }
-        )
-    }
-    return array.toString()
+    return buildJsonArray {
+        logs.forEach { log ->
+            add(
+                buildJsonObject {
+                    put("timestamp", JsonPrimitive(log.timestamp))
+                    put("ruleId", JsonPrimitive(log.ruleId))
+                    put("ruleName", JsonPrimitive(log.ruleName))
+                    put("packageName", JsonPrimitive(log.packageName))
+                    put("appLabel", JsonPrimitive(log.appLabel))
+                    put("decision", JsonPrimitive(log.decision))
+                    put("dismissedToHome", JsonPrimitive(log.dismissedToHome))
+                    put("intention", JsonPrimitive(log.intention))
+                    put("intentionCategory", JsonPrimitive(log.intentionCategory))
+                    put("usageStartedAt", JsonPrimitive(log.usageStartedAt))
+                    put("usageEndedAt", JsonPrimitive(log.usageEndedAt))
+                    put("durationSeconds", JsonPrimitive(log.durationSeconds))
+                }
+            )
+        }
+    }.toString()
 }
+
+private fun JsonObject.stringOrEmpty(key: String): String =
+    this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+private fun JsonObject.intOrDefault(key: String, defaultValue: Int): Int =
+    this[key]?.jsonPrimitive?.intOrNull ?: defaultValue
+
+private fun JsonObject.booleanOrDefault(key: String, defaultValue: Boolean): Boolean =
+    this[key]?.jsonPrimitive?.booleanOrNull ?: defaultValue
