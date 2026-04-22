@@ -24,7 +24,11 @@ from .models import (
     MonitorEvent,
     ProcessInfo,
     Rule,
+    SESSION_OUTCOME_COMPLETED,
+    SESSION_OUTCOME_DRIFTED,
+    SESSION_OUTCOME_UNNECESSARY,
     SUPPORTED_INTENTION_CATEGORIES,
+    SUPPORTED_SESSION_OUTCOMES,
 )
 from .monitor import ForegroundWindowMonitor, ProcessMonitor
 from .process_control import PsutilProcessController
@@ -124,6 +128,11 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         f"放弃 {int(summary.get('dismiss', 0))} | 冲动打开 {int(summary.get('impulse_opens', 0))} | "
         f"已记录 {_format_duration(tracked_seconds)}"
     )
+    review_line = (
+        f"复盘：完成 {int(summary.get('review_completed', 0))} | "
+        f"跑偏 {int(summary.get('review_drifted', 0))} | "
+        f"没必要 {int(summary.get('review_unnecessary', 0))}"
+    )
     top_categories_line = "高频类别：" + _format_top_items(
         list(summary.get("top_categories", [])),
         "category",
@@ -144,6 +153,7 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         (
             today_line,
             totals_line,
+            review_line,
             top_categories_line,
             top_targets_line,
             target_effectiveness_line,
@@ -431,6 +441,70 @@ class InterventionOverlay(tk.Toplevel):
         )
 
 
+class SessionReviewDialog(tk.Toplevel):
+    def __init__(self, master: tk.Tk, entry: object) -> None:
+        super().__init__(master)
+        self._result = ""
+        self.title("two_second 复盘")
+        self.configure(bg="#111827")
+        self.attributes("-topmost", True)
+        self.resizable(False, False)
+        self.transient(master)
+        self.protocol("WM_DELETE_WINDOW", lambda: None)
+        self.grab_set()
+
+        self.geometry("460x260")
+
+        card = tk.Frame(self, bg="#111827", padx=28, pady=24)
+        card.pack(fill="both", expand=True)
+
+        tk.Label(
+            card,
+            text="这次使用结束了",
+            fg="#7dd3fc",
+            bg="#111827",
+            font=("Segoe UI", 11, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            card,
+            text=f"{entry.rule_name} · 已记录 {_format_duration(entry.duration_seconds)}",
+            fg="#f9fafb",
+            bg="#111827",
+            font=("Segoe UI", 18, "bold"),
+        ).pack(anchor="w", pady=(8, 10))
+        tk.Label(
+            card,
+            text="顺手选一下，这次结果更接近哪一种？",
+            fg="#d1d5db",
+            bg="#111827",
+            font=("Segoe UI", 11),
+        ).pack(anchor="w", pady=(0, 18))
+
+        for outcome in SUPPORTED_SESSION_OUTCOMES:
+            tk.Button(
+                card,
+                text=outcome,
+                command=lambda value=outcome: self._choose(value),
+                bg="#1f2937",
+                fg="#f9fafb",
+                activebackground="#374151",
+                activeforeground="#f9fafb",
+                relief="flat",
+                padx=18,
+                pady=10,
+                font=("Segoe UI", 11, "bold"),
+            ).pack(fill="x", pady=4)
+
+    def _choose(self, outcome: str) -> None:
+        self._result = outcome
+        self.grab_release()
+        self.destroy()
+
+    def wait_for_result(self) -> str:
+        self.wait_window()
+        return self._result
+
+
 class TkInterventionGate(InterventionGate):
     def __init__(self, root: tk.Tk, diagnostics: DiagnosticsLogger | None = None) -> None:
         self.root = root
@@ -442,6 +516,10 @@ class TkInterventionGate(InterventionGate):
             )
         except ValueError:
             self._auto_decision_delay_ms = 700
+        auto_session_outcome = os.environ.get("TWO_SECOND_AUTO_SESSION_OUTCOME", "").strip()
+        self._auto_session_outcome = (
+            auto_session_outcome if auto_session_outcome in SUPPORTED_SESSION_OUTCOMES else ""
+        )
 
     def present(self, request: InterventionRequest) -> InterventionResponse:
         overlay = InterventionOverlay(self.root, request)
@@ -455,6 +533,21 @@ class TkInterventionGate(InterventionGate):
             decision = Decision.DISMISS if self._auto_decision == "dismiss" else Decision.CONTINUE
             overlay.after(self._auto_decision_delay_ms, lambda: overlay._choose(decision))
         return overlay.wait_for_result()
+
+    def review_session(self, entry: object) -> str:
+        dialog = SessionReviewDialog(self.root, entry)
+        self._diagnostics and self._diagnostics.log(
+            "session_review_created",
+            rule_id=entry.rule_id,
+            rule_name=entry.rule_name,
+            pid=entry.pid,
+        )
+        if self._auto_session_outcome:
+            dialog.after(
+                self._auto_decision_delay_ms,
+                lambda: dialog._choose(self._auto_session_outcome),
+            )
+        return dialog.wait_for_result()
 
 
 class TwoSecondApp:
@@ -629,7 +722,7 @@ class TwoSecondApp:
 
         self.log_table = ttk.Treeview(
             activity_tab,
-            columns=("time", "rule", "process", "intention", "decision", "duration"),
+            columns=("time", "rule", "process", "intention", "decision", "review", "duration"),
             show="headings",
             height=20,
         )
@@ -639,6 +732,7 @@ class TwoSecondApp:
             ("process", "应用", 150),
             ("intention", "当前意图", 400),
             ("decision", "结果", 140),
+            ("review", "复盘", 140),
             ("duration", "前台停留", 130),
         ]:
             self.log_table.heading(column, text=title)
@@ -812,6 +906,7 @@ class TwoSecondApp:
                     entry.process_name,
                     _display_intention(entry.intention_category, entry.intention),
                     decision_label,
+                    entry.session_outcome or "--",
                     duration_label,
                 ),
             )

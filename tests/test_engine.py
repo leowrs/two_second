@@ -21,13 +21,19 @@ from two_second.monitor import ForegroundWindowMonitor, detect_new_processes
 
 
 class RecordingGate:
-    def __init__(self, response: InterventionResponse) -> None:
+    def __init__(self, response: InterventionResponse, review_outcome: str = "") -> None:
         self.response = response
+        self.review_outcome = review_outcome
         self.calls: list[InterventionRequest] = []
+        self.review_calls: list[object] = []
 
     def present(self, request: InterventionRequest) -> InterventionResponse:
         self.calls.append(request)
         return self.response
+
+    def review_session(self, entry: object) -> str:
+        self.review_calls.append(entry)
+        return self.review_outcome
 
 
 class FakeController:
@@ -83,6 +89,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(entries[0].decision, "dismiss")
         self.assertEqual(entries[0].intention, "Check one status")
         self.assertEqual(entries[0].intention_category, "看通知")
+        self.assertEqual(gate.review_calls, [])
         self.assertEqual(controller.terminated, [42])
 
         second_entries = engine.handle_event(
@@ -100,7 +107,8 @@ class EngineTests(unittest.TestCase):
                 decision=Decision.CONTINUE,
                 intention="Reply to one message",
                 intention_category="回复消息",
-            )
+            ),
+            review_outcome="完成了",
         )
         controller = FakeController()
         engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
@@ -134,9 +142,11 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(session_entry.decision, "continue")
         self.assertEqual(session_entry.intention, "Reply to one message")
         self.assertEqual(session_entry.intention_category, "回复消息")
+        self.assertEqual(session_entry.session_outcome, "完成了")
         self.assertEqual(session_entry.duration_seconds, 90)
         self.assertEqual(session_entry.usage_started_at, "2026-04-21T11:00:05")
         self.assertEqual(session_entry.usage_ended_at, "2026-04-21T11:01:35")
+        self.assertEqual(len(gate.review_calls), 1)
         self.assertIsNone(engine.active_session)
 
     def test_detect_new_processes_returns_only_new_pids(self) -> None:

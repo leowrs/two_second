@@ -53,11 +53,13 @@ class FocusGuardAccessibilityServiceTest {
         val entry = buildCompletedSessionLogEntry(
             session = session,
             endedAt = Instant.parse("2026-04-22T02:01:20Z"),
+            sessionOutcome = "完成了",
         )
 
         assertEquals(Decision.CONTINUE.wireValue, entry.decision)
         assertEquals(IntentionCategories.ReplyMessages.wireValue, entry.intentionCategory)
         assertEquals("回复项目群里的发布确认", entry.intention)
+        assertEquals("完成了", entry.sessionOutcome)
         assertEquals(75, entry.durationSeconds)
         assertFalse(entry.dismissedToHome)
     }

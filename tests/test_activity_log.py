@@ -29,6 +29,7 @@ class ActivityLogStoreTests(unittest.TestCase):
         )
 
         self.assertEqual(entry.intention_category, "")
+        self.assertEqual(entry.session_outcome, "")
 
     def test_read_recent_supports_legacy_rows_without_category(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -74,6 +75,7 @@ class ActivityLogStoreTests(unittest.TestCase):
                     terminated=False,
                     intention="回客户",
                     intention_category="回复消息",
+                    session_outcome="完成了",
                     duration_seconds=120,
                 ),
                 LogEntry(
@@ -111,6 +113,7 @@ class ActivityLogStoreTests(unittest.TestCase):
                     terminated=False,
                     intention="摸鱼",
                     intention_category="无聊/拖延",
+                    session_outcome="跑偏了",
                     duration_seconds=15,
                 ),
                 LogEntry(
@@ -123,6 +126,7 @@ class ActivityLogStoreTests(unittest.TestCase):
                     decision="continue",
                     terminated=False,
                     intention="查资料",
+                    session_outcome="没必要打开",
                 ),
             ]
             for entry in entries:
@@ -143,6 +147,9 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(summary["today_dismiss"], 2)
             self.assertEqual(summary["today_tracked_seconds"], 135)
             self.assertEqual(summary["today_impulse_opens"], 2)
+            self.assertEqual(summary["review_completed"], 1)
+            self.assertEqual(summary["review_drifted"], 1)
+            self.assertEqual(summary["review_unnecessary"], 1)
             self.assertEqual(
                 summary["top_categories"],
                 [
@@ -291,6 +298,7 @@ class ActivityLogStoreTests(unittest.TestCase):
                     usage_started_at="2026-04-21T23:59:55",
                     usage_ended_at="2026-04-22T00:05:05",
                     duration_seconds=310,
+                    session_outcome="完成了",
                 )
             )
 
@@ -309,6 +317,7 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(summary["today_impulse_opens"], 1)
             self.assertEqual(summary["target_effectiveness"][0]["average_duration_seconds"], 310)
             self.assertEqual(summary["high_risk_hours"][0]["label"], "23:00-23:59")
+            self.assertEqual(summary["review_completed"], 1)
 
     def test_summarize_high_risk_hours_omits_non_impulse_only_history(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

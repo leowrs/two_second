@@ -27,6 +27,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     private var rules: List<AppRule> = emptyList()
     private var currentForegroundPackage: String? = null
     private var activeSession: ActiveUsageSession? = null
+    private var pendingRulePackageAfterReview: String? = null
     private val lastTriggeredAt = mutableMapOf<String, Instant>()
 
     override fun onServiceConnected() {
@@ -53,22 +54,19 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         }
 
         val now = Instant.now()
-        completeActiveSessionIfNeeded(packageName, now)
+        val reviewShown = completeActiveSessionIfNeeded(packageName, now)
         currentForegroundPackage = packageName
+        if (reviewShown) {
+            pendingRulePackageAfterReview = if (transition.shouldCheckRules) packageName else null
+            return
+        }
+        pendingRulePackageAfterReview = null
 
         if (!transition.shouldCheckRules) {
             return
         }
 
-        val rule = rules.firstOrNull { it.matches(packageName) } ?: return
-        val lastTriggered = lastTriggeredAt[rule.id]
-        if (lastTriggered != null && Duration.between(lastTriggered, now).seconds < rule.cooldownSeconds) {
-            return
-        }
-
-        lastTriggeredAt[rule.id] = now
-        val appLabel = resolveAppLabel(packageName)
-        overlayController.show(rule, appLabel)
+        presentInterventionForPackage(packageName, now)
     }
 
     override fun onInterrupt() = Unit
@@ -79,6 +77,18 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         }
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun presentInterventionForPackage(packageName: String, now: Instant) {
+        val rule = rules.firstOrNull { it.matches(packageName) } ?: return
+        val lastTriggered = lastTriggeredAt[rule.id]
+        if (lastTriggered != null && Duration.between(lastTriggered, now).seconds < rule.cooldownSeconds) {
+            return
+        }
+
+        lastTriggeredAt[rule.id] = now
+        val appLabel = resolveAppLabel(packageName)
+        overlayController.show(rule, appLabel)
     }
 
     private fun handleOverlayDecision(decision: Decision, intentionCategory: String, intention: String) {
@@ -109,17 +119,27 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun completeActiveSessionIfNeeded(nextPackageName: String, now: Instant) {
-        val session = activeSession ?: return
+    private fun completeActiveSessionIfNeeded(nextPackageName: String, now: Instant): Boolean {
+        val session = activeSession ?: return false
         if (session.packageName == nextPackageName) {
-            return
+            return false
         }
         activeSession = null
 
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
-        scope.launch {
-            store.appendLog(buildCompletedSessionLogEntry(session, now, durationSeconds))
+        overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
+            scope.launch {
+                store.appendLog(buildCompletedSessionLogEntry(session, now, durationSeconds, outcome))
+            }
+            val followUpPackage = pendingRulePackageAfterReview
+            pendingRulePackageAfterReview = null
+            if (!followUpPackage.isNullOrBlank() &&
+                followUpPackage.equals(currentForegroundPackage, ignoreCase = true)
+            ) {
+                presentInterventionForPackage(followUpPackage, Instant.now())
+            }
         }
+        return true
     }
 
     private fun resolveAppLabel(packageName: String): String {
@@ -177,6 +197,7 @@ internal fun buildCompletedSessionLogEntry(
     session: ActiveUsageSession,
     endedAt: Instant,
     durationSeconds: Int = maxOf(1L, Duration.between(session.startedAt, endedAt).seconds).toInt(),
+    sessionOutcome: String = "",
 ): UsageLogEntry {
     return UsageLogEntry(
         timestamp = session.triggeredAt.toString(),
@@ -188,6 +209,7 @@ internal fun buildCompletedSessionLogEntry(
         dismissedToHome = false,
         intention = session.intention,
         intentionCategory = session.intentionCategory,
+        sessionOutcome = sessionOutcome,
         usageStartedAt = session.startedAt.toString(),
         usageEndedAt = endedAt.toString(),
         durationSeconds = durationSeconds,

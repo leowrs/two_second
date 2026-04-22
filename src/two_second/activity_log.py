@@ -6,7 +6,13 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .models import LogEntry
+from .models import (
+    LogEntry,
+    SESSION_OUTCOME_COMPLETED,
+    SESSION_OUTCOME_DRIFTED,
+    SESSION_OUTCOME_UNNECESSARY,
+    SUPPORTED_SESSION_OUTCOMES,
+)
 
 UNCATEGORIZED_LABEL = "未分类"
 IMPULSE_CATEGORIES = {"随便看看", "无聊/拖延"}
@@ -39,6 +45,11 @@ class ActivityLogStore:
         category_counts = Counter(
             entry.intention_category or UNCATEGORIZED_LABEL for entry in entries
         )
+        review_counts = Counter(
+            entry.session_outcome
+            for entry in entries
+            if entry.session_outcome in SUPPORTED_SESSION_OUTCOMES
+        )
         target_counts = Counter(
             entry.rule_name or entry.process_name for entry in entries if entry.rule_name or entry.process_name
         )
@@ -55,6 +66,9 @@ class ActivityLogStore:
             "today_tracked_seconds": sum(
                 _entry_tracked_seconds_for_date(entry, today) for entry in today_entries
             ),
+            "review_completed": review_counts.get(SESSION_OUTCOME_COMPLETED, 0),
+            "review_drifted": review_counts.get(SESSION_OUTCOME_DRIFTED, 0),
+            "review_unnecessary": review_counts.get(SESSION_OUTCOME_UNNECESSARY, 0),
             "today_impulse_opens": sum(
                 1 for entry in today_entries if entry.intention_category in IMPULSE_CATEGORIES
             ),

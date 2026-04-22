@@ -120,6 +120,9 @@ class UiFormattingTests(unittest.TestCase):
                 "dismiss": 3,
                 "tracked_seconds": 125,
                 "impulse_opens": 2,
+                "review_completed": 1,
+                "review_drifted": 1,
+                "review_unnecessary": 0,
                 "top_categories": [
                     {"category": "回复消息", "count": 3},
                     {"category": "无聊/拖延", "count": 2},
@@ -155,6 +158,7 @@ class UiFormattingTests(unittest.TestCase):
 
         self.assertIn("今日 3 | 继续 2 | 放弃 1 | 冲动打开 1 | 已记录 1分5秒", text)
         self.assertIn("总计 7 | 继续 4 | 放弃 3 | 冲动打开 2 | 已记录 2分5秒", text)
+        self.assertIn("复盘：完成 1 | 跑偏 1 | 没必要 0", text)
         self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)
         self.assertIn("高频目标：微信×4、浏览器×2", text)
         self.assertIn("目标效果：微信 继续50% 放弃50% 均时2分0秒；浏览器 继续100% 放弃0% 均时45秒", text)

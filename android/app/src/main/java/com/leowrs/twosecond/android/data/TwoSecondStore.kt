@@ -172,6 +172,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         dismissedToHome = jsonObject.booleanOrDefault("dismissedToHome", false),
                         intention = jsonObject.stringOrEmpty("intention"),
                         intentionCategory = jsonObject.stringOrEmpty("intentionCategory"),
+                        sessionOutcome = jsonObject.stringOrEmpty("sessionOutcome"),
                         usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
                         usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
                         durationSeconds = jsonObject.intOrDefault("durationSeconds", 0),
@@ -196,6 +197,7 @@ internal fun encodeLogs(logs: List<UsageLogEntry>): String {
                     put("dismissedToHome", JsonPrimitive(log.dismissedToHome))
                     put("intention", JsonPrimitive(log.intention))
                     put("intentionCategory", JsonPrimitive(log.intentionCategory))
+                    put("sessionOutcome", JsonPrimitive(log.sessionOutcome))
                     put("usageStartedAt", JsonPrimitive(log.usageStartedAt))
                     put("usageEndedAt", JsonPrimitive(log.usageEndedAt))
                     put("durationSeconds", JsonPrimitive(log.durationSeconds))

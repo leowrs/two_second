@@ -22,6 +22,14 @@ SUPPORTED_INTENTION_CATEGORIES = (
     "随便看看",
     "无聊/拖延",
 )
+SESSION_OUTCOME_COMPLETED = "完成了"
+SESSION_OUTCOME_DRIFTED = "跑偏了"
+SESSION_OUTCOME_UNNECESSARY = "没必要打开"
+SUPPORTED_SESSION_OUTCOMES = (
+    SESSION_OUTCOME_COMPLETED,
+    SESSION_OUTCOME_DRIFTED,
+    SESSION_OUTCOME_UNNECESSARY,
+)
 
 
 class Decision(str, Enum):
@@ -152,6 +160,7 @@ class LogEntry:
     terminated: bool
     intention: str = ""
     intention_category: str = ""
+    session_outcome: str = ""
     usage_started_at: str = ""
     usage_ended_at: str = ""
     duration_seconds: int = 0
@@ -172,6 +181,7 @@ class LogEntry:
             terminated=bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
             intention_category=str(data.get("intention_category", "")),
+            session_outcome=str(data.get("session_outcome", "")),
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
             duration_seconds=int(data.get("duration_seconds", 0)),

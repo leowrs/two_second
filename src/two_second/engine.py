@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -15,11 +16,13 @@ from .models import (
     MonitorEventKind,
     ProcessInfo,
     Rule,
+    SUPPORTED_SESSION_OUTCOMES,
 )
 
 
 class InterventionGate(Protocol):
     def present(self, request: InterventionRequest) -> InterventionResponse: ...
+    def review_session(self, entry: LogEntry) -> str: ...
 
 
 class ProcessController(Protocol):
@@ -67,6 +70,7 @@ class InterventionEngine:
                 return entries
             session_entry = self._end_active_session_if_needed(event.process, now)
             if session_entry is not None:
+                session_entry = self._apply_session_review(session_entry)
                 self._log_store.append(session_entry)
                 entries.append(session_entry)
 
@@ -204,6 +208,20 @@ class InterventionEngine:
             ended_at=now.isoformat(timespec="seconds"),
         )
         return entry
+
+    def _apply_session_review(self, entry: LogEntry) -> LogEntry:
+        outcome = self._gate.review_session(entry).strip()
+        if outcome not in SUPPORTED_SESSION_OUTCOMES:
+            return entry
+        reviewed_entry = replace(entry, session_outcome=outcome)
+        self._diagnostics and self._diagnostics.log(
+            "usage_session_reviewed",
+            rule_id=entry.rule_id,
+            rule_name=entry.rule_name,
+            pid=entry.pid,
+            session_outcome=outcome,
+        )
+        return reviewed_entry
 
     def _can_trigger(self, rule: Rule, now) -> bool:
         last = self._last_triggered.get(rule.id)

@@ -31,6 +31,7 @@ class ModelsTest {
                     decision = Decision.CONTINUE.wireValue,
                     dismissedToHome = false,
                     intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    sessionOutcome = SESSION_OUTCOME_COMPLETED,
                     durationSeconds = 120,
                 ),
                 UsageLogEntry(
@@ -62,6 +63,7 @@ class ModelsTest {
                     decision = Decision.CONTINUE.wireValue,
                     dismissedToHome = false,
                     intentionCategory = IntentionCategories.CasualBrowsing.wireValue,
+                    sessionOutcome = SESSION_OUTCOME_DRIFTED,
                     durationSeconds = 30,
                 ),
                 UsageLogEntry(
@@ -73,6 +75,7 @@ class ModelsTest {
                     decision = Decision.CONTINUE.wireValue,
                     dismissedToHome = false,
                     intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    sessionOutcome = SESSION_OUTCOME_UNNECESSARY,
                     durationSeconds = 5,
                 ),
             ).toSummary()
@@ -87,6 +90,9 @@ class ModelsTest {
             assertEquals(2, summary.todayDismissCount)
             assertEquals(155, summary.todayTrackedSeconds)
             assertEquals(3, summary.todayImpulseOpenCount)
+            assertEquals(1, summary.reviewCompletedCount)
+            assertEquals(1, summary.reviewDriftedCount)
+            assertEquals(1, summary.reviewUnnecessaryCount)
             assertEquals(
                 mapOf(
                     "回复消息" to 2,
@@ -230,6 +236,7 @@ class ModelsTest {
                     decision = Decision.CONTINUE.wireValue,
                     dismissedToHome = false,
                     intentionCategory = IntentionCategories.BoredProcrastinating.wireValue,
+                    sessionOutcome = SESSION_OUTCOME_COMPLETED,
                     usageStartedAt = "2026-04-21T23:59:55Z",
                     usageEndedAt = "2026-04-22T00:05:05Z",
                     durationSeconds = 310,
@@ -245,6 +252,7 @@ class ModelsTest {
             assertEquals(1, summary.todayImpulseOpenCount)
             assertEquals(310, summary.targetEffectiveness.single().averageDurationSeconds)
             assertEquals("23:00-23:59", summary.highRiskHours.single().label)
+            assertEquals(1, summary.reviewCompletedCount)
         } finally {
             ClockHolder.clock = originalClock
         }

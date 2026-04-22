@@ -15,6 +15,14 @@ const val DEFAULT_DISMISS_LABEL = "先不用"
 const val DEFAULT_DELAY_SECONDS = 8
 const val DEFAULT_COOLDOWN_SECONDS = 45
 const val UNCATEGORIZED_INTENTION_LABEL = "未分类"
+const val SESSION_OUTCOME_COMPLETED = "完成了"
+const val SESSION_OUTCOME_DRIFTED = "跑偏了"
+const val SESSION_OUTCOME_UNNECESSARY = "没必要打开"
+val SUPPORTED_SESSION_OUTCOMES = listOf(
+    SESSION_OUTCOME_COMPLETED,
+    SESSION_OUTCOME_DRIFTED,
+    SESSION_OUTCOME_UNNECESSARY,
+)
 
 data class IntentionCategoryOption(
     val wireValue: String,
@@ -88,6 +96,7 @@ data class UsageLogEntry(
     val dismissedToHome: Boolean,
     val intention: String = "",
     val intentionCategory: String = "",
+    val sessionOutcome: String = "",
     val usageStartedAt: String = "",
     val usageEndedAt: String = "",
     val durationSeconds: Int = 0,
@@ -118,6 +127,9 @@ data class AppSummary(
     val todayDismissCount: Int = 0,
     val todayTrackedSeconds: Int = 0,
     val todayImpulseOpenCount: Int = 0,
+    val reviewCompletedCount: Int = 0,
+    val reviewDriftedCount: Int = 0,
+    val reviewUnnecessaryCount: Int = 0,
     val topCategories: List<SummaryCount> = emptyList(),
     val topTargets: List<SummaryCount> = emptyList(),
     val targetEffectiveness: List<TargetEffectivenessSummary> = emptyList(),
@@ -173,6 +185,9 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
         todayDismissCount = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
         todayTrackedSeconds = todayEntries.sumOf { it.trackedSecondsForDate(today) },
         todayImpulseOpenCount = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
+        reviewCompletedCount = count { it.sessionOutcome == SESSION_OUTCOME_COMPLETED },
+        reviewDriftedCount = count { it.sessionOutcome == SESSION_OUTCOME_DRIFTED },
+        reviewUnnecessaryCount = count { it.sessionOutcome == SESSION_OUTCOME_UNNECESSARY },
         topCategories = summarizeCounts(limit = 3) { IntentionCategories.displayLabelFor(it.intentionCategory) },
         topTargets = summarizeCounts(limit = 3) { entry ->
             entry.appLabel.ifBlank {

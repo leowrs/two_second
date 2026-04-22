@@ -276,6 +276,19 @@ private fun SummaryCard(summary: AppSummary) {
                 SummaryChip("记录 ${formatDuration(summary.trackedSeconds)}")
                 SummaryChip("冲动打开 ${summary.impulseOpenCount}")
             }
+            Text(
+                "复盘",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SummaryChip("完成 ${summary.reviewCompletedCount}")
+                SummaryChip("跑偏 ${summary.reviewDriftedCount}")
+                SummaryChip("没必要 ${summary.reviewUnnecessaryCount}")
+            }
             SummaryListSection(
                 title = "高频分类",
                 emptyText = "还没有足够数据",
@@ -484,6 +497,9 @@ private fun LogCard(entry: UsageLogEntry) {
             )
             if (entry.intention.isNotBlank()) {
                 Text("意图：${entry.intention}")
+            }
+            if (entry.sessionOutcome.isNotBlank()) {
+                Text("复盘：${entry.sessionOutcome}")
             }
             if (entry.durationSeconds > 0) {
                 Text("前台停留：${formatDuration(entry.durationSeconds)}")

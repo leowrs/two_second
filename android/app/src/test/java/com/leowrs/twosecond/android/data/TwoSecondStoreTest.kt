@@ -1,6 +1,7 @@
 package com.leowrs.twosecond.android.data
 
 import com.leowrs.twosecond.android.model.IntentionCategories
+import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +32,7 @@ class TwoSecondStoreTest {
 
         assertEquals(1, logs.size)
         assertEquals("", logs.single().intentionCategory)
+        assertEquals("", logs.single().sessionOutcome)
     }
 
     @Test
@@ -74,15 +76,18 @@ class TwoSecondStoreTest {
                     dismissedToHome = false,
                     intention = "回复一条消息",
                     intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    sessionOutcome = SESSION_OUTCOME_COMPLETED,
                     durationSeconds = 45,
                 ),
             ),
         )
 
         assertTrue(encoded.contains("\"intentionCategory\":\"回复消息\""))
+        assertTrue(encoded.contains("\"sessionOutcome\":\"完成了\""))
         assertEquals(
             IntentionCategories.ReplyMessages.wireValue,
             parseLogs(encoded).single().intentionCategory,
         )
+        assertEquals(SESSION_OUTCOME_COMPLETED, parseLogs(encoded).single().sessionOutcome)
     }
 }

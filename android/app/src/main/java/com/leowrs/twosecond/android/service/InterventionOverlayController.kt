@@ -21,6 +21,8 @@ import android.widget.TextView
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
 import com.leowrs.twosecond.android.model.IntentionCategories
+import com.leowrs.twosecond.android.model.SUPPORTED_SESSION_OUTCOMES
+import com.leowrs.twosecond.android.model.formatDuration
 import com.leowrs.twosecond.android.model.formatPrompt
 import kotlin.math.max
 
@@ -354,6 +356,100 @@ class InterventionOverlayController(
             windowManager.removeViewImmediate(view)
         }
         rootView = null
+    }
+
+    fun showSessionReview(
+        appLabel: String,
+        durationSeconds: Int,
+        onSessionOutcome: (String) -> Unit,
+    ) {
+        dismissImmediate()
+
+        val context = service
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(Color.parseColor("#C0111827"))
+        }
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#111827"))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val container = FrameLayout(context).apply {
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER,
+                ).apply {
+                    leftMargin = dp(24)
+                    rightMargin = dp(24)
+                },
+            )
+        }
+        root.addView(
+            container,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        fun label(text: String, sizeSp: Float, color: String, bold: Boolean = false): TextView {
+            return TextView(context).apply {
+                this.text = text
+                setTextColor(Color.parseColor(color))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+                if (bold) {
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+            }
+        }
+
+        card.addView(label("这次使用结束了", 14f, "#7DD3FC", bold = true))
+        card.addView(spacer(height = 8))
+        card.addView(label("$appLabel · 已记录 ${formatDuration(durationSeconds)}", 22f, "#F9FAFB", bold = true))
+        card.addView(spacer(height = 12))
+        card.addView(label("顺手选一下，这次结果更接近哪一种？", 14f, "#D1D5DB"))
+        card.addView(spacer(height = 16))
+
+        SUPPORTED_SESSION_OUTCOMES.forEachIndexed { index, outcome ->
+            card.addView(
+                Button(context).apply {
+                    text = outcome
+                    isAllCaps = false
+                    setOnClickListener {
+                        dismissImmediate()
+                        onSessionOutcome(outcome)
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (index > 0) {
+                        topMargin = dp(8)
+                    }
+                },
+            )
+        }
+
+        val layoutParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            dimAmount = 0.55f
+            title = "two_second_android_session_review"
+        }
+
+        windowManager.addView(root, layoutParams)
+        rootView = root
     }
 
     private fun dp(value: Int): Int {
