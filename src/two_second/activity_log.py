@@ -42,6 +42,7 @@ class ActivityLogStore:
         target_counts = Counter(
             entry.rule_name or entry.process_name for entry in entries if entry.rule_name or entry.process_name
         )
+        target_effectiveness = _summarize_target_effectiveness(entries)
         return {
             "total": len(entries),
             "continue": decisions.get("continue", 0),
@@ -64,6 +65,7 @@ class ActivityLogStore:
                 {"target": target, "count": count}
                 for target, count in target_counts.most_common(3)
             ],
+            "target_effectiveness": target_effectiveness,
             "impulse_opens": sum(
                 1 for entry in entries if entry.intention_category in IMPULSE_CATEGORIES
             ),
@@ -90,6 +92,45 @@ def _entry_tracked_seconds_for_date(entry: LogEntry, target_date: date) -> int:
             return int((overlap_end - overlap_start).total_seconds())
         return 0
     return entry.duration_seconds if _local_date_from_text(entry.timestamp) == target_date else 0
+
+
+def _summarize_target_effectiveness(entries: list[LogEntry]) -> list[dict[str, Any]]:
+    metrics: dict[str, dict[str, int]] = {}
+    for entry in entries:
+        target = (entry.rule_name or entry.process_name).strip()
+        if not target:
+            continue
+        target_metrics = metrics.setdefault(
+            target,
+            {"total": 0, "continue": 0, "dismiss": 0, "tracked_seconds": 0},
+        )
+        target_metrics["total"] += 1
+        if entry.decision == "continue":
+            target_metrics["continue"] += 1
+            target_metrics["tracked_seconds"] += entry.duration_seconds
+        elif entry.decision == "dismiss":
+            target_metrics["dismiss"] += 1
+
+    ranked = sorted(
+        metrics.items(),
+        key=lambda item: (-item[1]["total"], item[0]),
+    )[:3]
+    return [
+        {
+            "target": target,
+            "total": values["total"],
+            "continue": values["continue"],
+            "dismiss": values["dismiss"],
+            "continue_rate": int(round((values["continue"] / values["total"]) * 100)),
+            "dismiss_rate": int(round((values["dismiss"] / values["total"]) * 100)),
+            "average_duration_seconds": (
+                int(round(values["tracked_seconds"] / values["continue"]))
+                if values["continue"] > 0
+                else 0
+            ),
+        }
+        for target, values in ranked
+    ]
 
 
 def _local_date_from_text(value: str) -> date | None:

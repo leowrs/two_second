@@ -159,6 +159,38 @@ class ActivityLogStoreTests(unittest.TestCase):
                     {"target": "浏览器", "count": 1},
                 ],
             )
+            self.assertEqual(
+                summary["target_effectiveness"],
+                [
+                    {
+                        "target": "小红书",
+                        "total": 2,
+                        "continue": 1,
+                        "dismiss": 1,
+                        "continue_rate": 50,
+                        "dismiss_rate": 50,
+                        "average_duration_seconds": 15,
+                    },
+                    {
+                        "target": "微信",
+                        "total": 2,
+                        "continue": 1,
+                        "dismiss": 1,
+                        "continue_rate": 50,
+                        "dismiss_rate": 50,
+                        "average_duration_seconds": 120,
+                    },
+                    {
+                        "target": "浏览器",
+                        "total": 1,
+                        "continue": 1,
+                        "dismiss": 0,
+                        "continue_rate": 100,
+                        "dismiss_rate": 0,
+                        "average_duration_seconds": 0,
+                    },
+                ],
+            )
 
     def test_summarize_uses_uncategorized_fallback_for_legacy_entries(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -263,6 +295,7 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(summary["today_dismiss"], 0)
             self.assertEqual(summary["today_tracked_seconds"], 305)
             self.assertEqual(summary["today_impulse_opens"], 1)
+            self.assertEqual(summary["target_effectiveness"][0]["average_duration_seconds"], 310)
 
 
 if __name__ == "__main__":

@@ -286,6 +286,13 @@ private fun SummaryCard(summary: AppSummary) {
                 emptyText = "还没有足够数据",
                 items = summary.topTargets.map { "${it.label} · ${it.count} 次" },
             )
+            SummaryListSection(
+                title = "目标效果排行",
+                emptyText = "还没有足够数据",
+                items = summary.targetEffectiveness.map {
+                    "${it.label} · 继续 ${it.continueRate}% · 放弃 ${it.dismissRate}% · 均时 ${formatDuration(it.averageDurationSeconds)}"
+                },
+            )
         }
     }
 }

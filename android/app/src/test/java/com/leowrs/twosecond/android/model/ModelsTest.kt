@@ -103,6 +103,16 @@ class ModelsTest {
                 ),
                 summary.topTargets.associate { it.label to it.count },
             )
+            assertEquals(
+                mapOf(
+                    "哔哩哔哩" to Triple(0, 100, 0),
+                    "飞书" to Triple(100, 0, 62),
+                    "微信" to Triple(100, 0, 30),
+                ),
+                summary.targetEffectiveness.associate {
+                    it.label to Triple(it.continueRate, it.dismissRate, it.averageDurationSeconds)
+                },
+            )
         } finally {
             ClockHolder.clock = originalClock
         }
@@ -207,6 +217,7 @@ class ModelsTest {
             assertEquals(0, summary.todayDismissCount)
             assertEquals(305, summary.todayTrackedSeconds)
             assertEquals(1, summary.todayImpulseOpenCount)
+            assertEquals(310, summary.targetEffectiveness.single().averageDurationSeconds)
         } finally {
             ClockHolder.clock = originalClock
         }

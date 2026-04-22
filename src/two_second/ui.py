@@ -85,6 +85,19 @@ def _format_top_items(items: list[dict[str, object]], label_key: str, empty_labe
     return "、".join(formatted)
 
 
+def _format_target_effectiveness(items: list[dict[str, object]]) -> str:
+    if not items:
+        return "暂无"
+    formatted: list[str] = []
+    for item in items:
+        target = str(item.get("target", "")).strip() or "未知目标"
+        continue_rate = int(item.get("continue_rate", 0))
+        dismiss_rate = int(item.get("dismiss_rate", 0))
+        average_duration = _format_duration(int(item.get("average_duration_seconds", 0)))
+        formatted.append(f"{target} 继续{continue_rate}% 放弃{dismiss_rate}% 均时{average_duration}")
+    return "；".join(formatted)
+
+
 def _build_summary_text(summary: dict[str, object]) -> str:
     tracked_seconds = int(summary.get("tracked_seconds", 0))
     today_tracked_seconds = int(summary.get("today_tracked_seconds", 0))
@@ -108,7 +121,10 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         "target",
         "暂无",
     )
-    return "\n".join((today_line, totals_line, top_categories_line, top_targets_line))
+    target_effectiveness_line = "目标效果：" + _format_target_effectiveness(
+        list(summary.get("target_effectiveness", []))
+    )
+    return "\n".join((today_line, totals_line, top_categories_line, top_targets_line, target_effectiveness_line))
 
 
 class InterventionOverlay(tk.Toplevel):

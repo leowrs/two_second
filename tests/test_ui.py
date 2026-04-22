@@ -3,7 +3,12 @@ from __future__ import annotations
 import unittest
 
 from two_second.models import Decision, SUPPORTED_INTENTION_CATEGORIES
-from two_second.ui import InterventionOverlay, _build_summary_text, _display_intention
+from two_second.ui import (
+    InterventionOverlay,
+    _build_summary_text,
+    _display_intention,
+    _format_target_effectiveness,
+)
 
 
 class FakeVar:
@@ -122,6 +127,20 @@ class UiFormattingTests(unittest.TestCase):
                     {"target": "微信", "count": 4},
                     {"target": "浏览器", "count": 2},
                 ],
+                "target_effectiveness": [
+                    {
+                        "target": "微信",
+                        "continue_rate": 50,
+                        "dismiss_rate": 50,
+                        "average_duration_seconds": 120,
+                    },
+                    {
+                        "target": "浏览器",
+                        "continue_rate": 100,
+                        "dismiss_rate": 0,
+                        "average_duration_seconds": 45,
+                    },
+                ],
             }
         )
 
@@ -129,6 +148,21 @@ class UiFormattingTests(unittest.TestCase):
         self.assertIn("总计 7 | 继续 4 | 放弃 3 | 冲动打开 2 | 已记录 2分5秒", text)
         self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)
         self.assertIn("高频目标：微信×4、浏览器×2", text)
+        self.assertIn("目标效果：微信 继续50% 放弃50% 均时2分0秒；浏览器 继续100% 放弃0% 均时45秒", text)
+
+    def test_format_target_effectiveness_uses_percentages_and_average_duration(self) -> None:
+        text = _format_target_effectiveness(
+            [
+                {
+                    "target": "微信",
+                    "continue_rate": 67,
+                    "dismiss_rate": 33,
+                    "average_duration_seconds": 125,
+                }
+            ]
+        )
+
+        self.assertEqual(text, "微信 继续67% 放弃33% 均时2分5秒")
 
 
 if __name__ == "__main__":

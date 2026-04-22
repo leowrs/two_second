@@ -120,12 +120,23 @@ data class AppSummary(
     val todayImpulseOpenCount: Int = 0,
     val topCategories: List<SummaryCount> = emptyList(),
     val topTargets: List<SummaryCount> = emptyList(),
+    val targetEffectiveness: List<TargetEffectivenessSummary> = emptyList(),
     val impulseOpenCount: Int = 0,
 )
 
 data class SummaryCount(
     val label: String,
     val count: Int,
+)
+
+data class TargetEffectivenessSummary(
+    val label: String,
+    val total: Int,
+    val continueCount: Int,
+    val dismissCount: Int,
+    val continueRate: Int,
+    val dismissRate: Int,
+    val averageDurationSeconds: Int,
 )
 
 data class MainUiState(
@@ -161,6 +172,7 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
                 }
             }
         },
+        targetEffectiveness = summarizeTargetEffectiveness(limit = 3),
         impulseOpenCount = count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
     )
 }
@@ -175,6 +187,44 @@ private inline fun <T> List<T>.summarizeCounts(
         .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
         .take(limit)
         .map { SummaryCount(label = it.key, count = it.value) }
+}
+
+private fun List<UsageLogEntry>.summarizeTargetEffectiveness(limit: Int): List<TargetEffectivenessSummary> {
+    val metrics = linkedMapOf<String, MutableTargetEffectiveness>()
+    forEach { entry ->
+        val label = entry.appLabel.ifBlank {
+            entry.ruleName.ifBlank {
+                entry.packageName
+            }
+        }.ifBlank { return@forEach }
+        val current = metrics.getOrPut(label) { MutableTargetEffectiveness() }
+        current.total += 1
+        when (entry.decision) {
+            Decision.CONTINUE.wireValue -> {
+                current.continueCount += 1
+                current.trackedSeconds += entry.durationSeconds
+            }
+            Decision.DISMISS.wireValue -> current.dismissCount += 1
+        }
+    }
+    return metrics.entries
+        .sortedWith(compareByDescending<Map.Entry<String, MutableTargetEffectiveness>> { it.value.total }.thenBy { it.key })
+        .take(limit)
+        .map { (label, value) ->
+            TargetEffectivenessSummary(
+                label = label,
+                total = value.total,
+                continueCount = value.continueCount,
+                dismissCount = value.dismissCount,
+                continueRate = ((value.continueCount.toDouble() / value.total.toDouble()) * 100).toInt(),
+                dismissRate = ((value.dismissCount.toDouble() / value.total.toDouble()) * 100).toInt(),
+                averageDurationSeconds = if (value.continueCount > 0) {
+                    (value.trackedSeconds.toDouble() / value.continueCount.toDouble()).toInt()
+                } else {
+                    0
+                },
+            )
+        }
 }
 
 fun formatPrompt(template: String, appLabel: String, packageName: String): String {
@@ -246,3 +296,10 @@ private fun instantOrNull(value: String): Instant? {
         null
     }
 }
+
+private data class MutableTargetEffectiveness(
+    var total: Int = 0,
+    var continueCount: Int = 0,
+    var dismissCount: Int = 0,
+    var trackedSeconds: Int = 0,
+)
