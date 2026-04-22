@@ -54,6 +54,7 @@ class Rule:
     dismiss_label: str = DEFAULT_DISMISS_LABEL
     delay_seconds: int = DEFAULT_DELAY_SECONDS
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
+    temporary_exception_until: str = ""
     kill_on_dismiss: bool = True
     enabled: bool = True
 
@@ -74,6 +75,7 @@ class Rule:
             dismiss_label=str(kwargs.get("dismiss_label", DEFAULT_DISMISS_LABEL)),
             delay_seconds=int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
             cooldown_seconds=int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
+            temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
             kill_on_dismiss=bool(kwargs.get("kill_on_dismiss", True)),
             enabled=bool(kwargs.get("enabled", True)),
         )
@@ -93,6 +95,10 @@ class Rule:
             if candidate_path and configured_path and candidate_path == configured_path:
                 return True
         return bool(configured_name) and candidate_name == configured_name
+
+    def has_active_temporary_exception(self, now: datetime) -> bool:
+        until = _parse_rule_datetime(self.temporary_exception_until)
+        return until is not None and until > now
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -115,6 +121,19 @@ class ProcessInfo:
 
 def _normalize_path(value: str) -> str:
     return str(value or "").strip().replace("/", "\\").lower()
+
+
+def _parse_rule_datetime(value: str) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed
 
 
 @dataclass(slots=True)

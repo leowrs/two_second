@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import queue
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -66,6 +66,41 @@ def _format_decision_label(decision: str, terminated: bool) -> str:
 
 def _format_enabled(enabled: bool) -> str:
     return "是" if enabled else "否"
+
+
+def _format_rule_state(rule: Rule) -> str:
+    if not rule.enabled:
+        return "否"
+    if rule.has_active_temporary_exception(datetime.now()):
+        return "放行中"
+    return "是"
+
+
+def _normalize_rule_target(process_name: str, process_path: str) -> tuple[str, str]:
+    normalized_path = process_path.strip().replace("/", "\\").lower()
+    normalized_name = process_name.strip().lower() or Path(process_path).name.strip().lower()
+    return normalized_name, normalized_path
+
+
+def _preserved_temporary_exception_until(
+    existing_rule: Rule | None,
+    process_name: str,
+    process_path: str,
+) -> str:
+    if existing_rule is None:
+        return ""
+    previous_name, previous_path = _normalize_rule_target(
+        existing_rule.process_name,
+        existing_rule.process_path,
+    )
+    current_name, current_path = _normalize_rule_target(process_name, process_path)
+    if previous_path:
+        if current_path and previous_path == current_path:
+            return existing_rule.temporary_exception_until
+        return ""
+    if previous_name and previous_name == current_name:
+        return existing_rule.temporary_exception_until
+    return ""
 
 
 def _is_supported_category(category: str) -> bool:
@@ -625,6 +660,7 @@ class TwoSecondApp:
         ttk.Button(toolbar, text="新建规则", command=self.clear_form).pack(side="left")
         ttk.Button(toolbar, text="保存规则", command=self.save_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="删除规则", command=self.delete_rule).pack(side="left", padx=(8, 0))
+        ttk.Button(toolbar, text="临时放行15分钟", command=self.snooze_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="测试拦截", command=self.test_rule).pack(side="left", padx=(8, 0))
         self.monitor_button = ttk.Button(toolbar, text="停止监控", command=self.toggle_monitoring)
         self.monitor_button.pack(side="right")
@@ -757,7 +793,7 @@ class TwoSecondApp:
                     rule.process_name or Path(rule.process_path).name,
                     _format_duration(rule.delay_seconds),
                     _format_duration(rule.cooldown_seconds),
-                    _format_enabled(rule.enabled),
+                    _format_rule_state(rule),
                 ),
             )
         self._engine.update_rules(self.rules)
@@ -825,6 +861,7 @@ class TwoSecondApp:
         process_path = self.process_path_var.get().strip()
         if not process_name and not process_path:
             raise ValueError("必须填写进程名或进程路径。")
+        existing_rule = next((item for item in self.rules if item.id == self.selected_rule_id), None)
         return Rule.create(
             id=self.selected_rule_id,
             name=self.name_var.get().strip(),
@@ -836,6 +873,11 @@ class TwoSecondApp:
             dismiss_label=self.dismiss_label_var.get().strip() or DEFAULT_DISMISS_LABEL,
             delay_seconds=delay_seconds,
             cooldown_seconds=cooldown_seconds,
+            temporary_exception_until=_preserved_temporary_exception_until(
+                existing_rule,
+                process_name,
+                process_path,
+            ),
             enabled=self.enabled_var.get(),
             kill_on_dismiss=self.kill_on_dismiss_var.get(),
         )
@@ -867,6 +909,24 @@ class TwoSecondApp:
         self._refresh_rule_table()
         self.clear_form()
         self.status_var.set("规则已删除")
+
+    def snooze_rule(self) -> None:
+        if not self.selected_rule_id:
+            self.status_var.set("先选择一条规则，再临时放行。")
+            return
+        rule = next((item for item in self.rules if item.id == self.selected_rule_id), None)
+        if rule is None:
+            return
+        until_at = datetime.now() + timedelta(minutes=15)
+        payload = rule.to_dict()
+        payload["temporary_exception_until"] = until_at.isoformat(timespec="seconds")
+        updated_rule = Rule.create(**payload)
+        self.rules = [updated_rule if item.id == updated_rule.id else item for item in self.rules]
+        self.config_store.save(self.rules)
+        self._refresh_rule_table()
+        self.rule_table.selection_set(updated_rule.id)
+        self.selected_rule_id = updated_rule.id
+        self.status_var.set(f"已临时放行：{updated_rule.name}，到 {until_at.strftime('%H:%M:%S')}")
 
     def test_rule(self) -> None:
         try:

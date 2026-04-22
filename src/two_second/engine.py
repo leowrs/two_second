@@ -80,7 +80,7 @@ class InterventionEngine:
                 self._log_store.append(session_entry)
                 entries.append(session_entry)
 
-            matched_rule = self._find_matching_rule(event.process)
+            matched_rule = self._find_matching_rule(event.process, now)
             if matched_rule is None:
                 return entries
 
@@ -126,9 +126,9 @@ class InterventionEngine:
 
         return entries
 
-    def _find_matching_rule(self, process: ProcessInfo) -> Rule | None:
+    def _find_matching_rule(self, process: ProcessInfo, now: datetime) -> Rule | None:
         for rule in self._rules:
-            if rule.matches(process.name, process.exe_path):
+            if rule.matches(process.name, process.exe_path) and not rule.has_active_temporary_exception(now):
                 return rule
         return None
 

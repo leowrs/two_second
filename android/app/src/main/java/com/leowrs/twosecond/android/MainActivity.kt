@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     onSaveRule = viewModel::saveRule,
                     onDeleteRule = viewModel::deleteRule,
+                    onSnoozeRule = viewModel::snoozeRule,
                     onToggleRule = viewModel::toggleRule,
                     onClearLogs = viewModel::clearLogs,
                     onOpenAccessibilitySettings = {

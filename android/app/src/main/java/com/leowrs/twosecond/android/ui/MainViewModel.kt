@@ -9,6 +9,7 @@ import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.MainUiState
 import com.leowrs.twosecond.android.model.toSummary
 import com.leowrs.twosecond.android.service.FocusGuardAccessibilityService
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +70,17 @@ class MainViewModel(
     fun toggleRule(ruleId: String, enabled: Boolean) {
         viewModelScope.launch {
             store.setRuleEnabled(ruleId, enabled)
+        }
+    }
+
+    fun snoozeRule(ruleId: String) {
+        val rule = _uiState.value.rules.firstOrNull { it.id == ruleId } ?: return
+        viewModelScope.launch {
+            store.upsertRule(
+                rule.copy(
+                    temporaryExceptionUntil = Instant.now().plusSeconds(15 * 60L).toString(),
+                ),
+            )
         }
     }
 

@@ -1,6 +1,7 @@
 package com.leowrs.twosecond.android.data
 
 import com.leowrs.twosecond.android.model.IntentionCategories
+import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
@@ -104,5 +105,24 @@ class TwoSecondStoreTest {
 
         assertEquals("2026-04-22", parsed.date)
         assertEquals(mapOf("rule-1" to 2, "rule-2" to 1), parsed.counts)
+    }
+
+    @Test
+    fun encode_rules_persists_temporary_exception_until() {
+        val encoded = encodeRules(
+            listOf(
+                AppRule(
+                    id = "rule-1",
+                    name = "微信",
+                    packageName = "com.tencent.mm",
+                    temporaryExceptionUntil = "2026-04-22T10:15:00Z",
+                ),
+            ),
+        )
+
+        val parsed = parseRules(encoded).single()
+
+        assertTrue(encoded.contains("\"temporaryExceptionUntil\":\"2026-04-22T10:15:00Z\""))
+        assertEquals("2026-04-22T10:15:00Z", parsed.temporaryExceptionUntil)
     }
 }

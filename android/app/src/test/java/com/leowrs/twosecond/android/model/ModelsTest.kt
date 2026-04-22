@@ -1,6 +1,7 @@
 package com.leowrs.twosecond.android.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Clock
@@ -14,6 +15,18 @@ class ModelsTest {
             listOf("回复消息", "处理工作", "查资料", "看通知", "随便看看", "无聊/拖延"),
             IntentionCategories.supported.map { it.wireValue },
         )
+    }
+
+    @Test
+    fun app_rule_temporary_exception_is_active_only_before_deadline() {
+        val rule = AppRule(
+            name = "微信",
+            packageName = "com.tencent.mm",
+            temporaryExceptionUntil = "2026-04-22T10:15:00Z",
+        )
+
+        assertTrue(rule.hasActiveTemporaryException(Instant.parse("2026-04-22T10:00:00Z")))
+        assertFalse(rule.hasActiveTemporaryException(Instant.parse("2026-04-22T10:20:00Z")))
     }
 
     @Test

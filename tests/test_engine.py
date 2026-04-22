@@ -149,6 +149,45 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(gate.review_calls), 1)
         self.assertIsNone(engine.active_session)
 
+    def test_engine_skips_rule_during_temporary_exception_window(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.DISMISS,
+                intention="",
+                intention_category="看通知",
+            )
+        )
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=FakeController())
+        engine.update_rules(
+            [
+                Rule.create(
+                    name="微信",
+                    process_name="WeChat.exe",
+                    cooldown_seconds=0,
+                    temporary_exception_until="2026-04-21T10:15:00",
+                )
+            ]
+        )
+
+        blocked_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=88, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 10, 0, 0),
+            )
+        )
+        allowed_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=89, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 10, 20, 0),
+            )
+        )
+
+        self.assertEqual(blocked_entries, [])
+        self.assertEqual(len(allowed_entries), 1)
+        self.assertEqual(len(gate.calls), 1)
+
     def test_engine_progressively_increases_delay_for_repeat_triggers_same_day(self) -> None:
         gate = RecordingGate(
             InterventionResponse(

@@ -117,7 +117,7 @@ class TwoSecondStore private constructor(
     }
 }
 
-private fun parseRules(raw: String?): List<AppRule> {
+internal fun parseRules(raw: String?): List<AppRule> {
     if (raw.isNullOrBlank()) {
         return emptyList()
     }
@@ -137,6 +137,7 @@ private fun parseRules(raw: String?): List<AppRule> {
                         dismissLabel = jsonObject.stringOrEmpty("dismissLabel").ifBlank { DEFAULT_DISMISS_LABEL },
                         delaySeconds = jsonObject.intOrDefault("delaySeconds", DEFAULT_DELAY_SECONDS),
                         cooldownSeconds = jsonObject.intOrDefault("cooldownSeconds", DEFAULT_COOLDOWN_SECONDS),
+                        temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
                         dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
                         enabled = jsonObject.booleanOrDefault("enabled", true),
                     )
@@ -146,7 +147,7 @@ private fun parseRules(raw: String?): List<AppRule> {
     }.getOrDefault(emptyList())
 }
 
-private fun encodeRules(rules: List<AppRule>): String {
+internal fun encodeRules(rules: List<AppRule>): String {
     return buildJsonArray {
         rules.forEach { rule ->
             add(
@@ -160,6 +161,7 @@ private fun encodeRules(rules: List<AppRule>): String {
                     put("dismissLabel", JsonPrimitive(rule.dismissLabel))
                     put("delaySeconds", JsonPrimitive(rule.delaySeconds))
                     put("cooldownSeconds", JsonPrimitive(rule.cooldownSeconds))
+                    put("temporaryExceptionUntil", JsonPrimitive(rule.temporaryExceptionUntil))
                     put("dismissToHome", JsonPrimitive(rule.dismissToHome))
                     put("enabled", JsonPrimitive(rule.enabled))
                 }

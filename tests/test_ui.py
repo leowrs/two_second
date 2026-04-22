@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import unittest
 
-from two_second.models import Decision, SUPPORTED_INTENTION_CATEGORIES
+from two_second.models import Decision, Rule, SUPPORTED_INTENTION_CATEGORIES
 from two_second.ui import (
     InterventionOverlay,
     _build_summary_text,
     _display_intention,
     _format_high_risk_hours,
     _format_target_effectiveness,
+    _preserved_temporary_exception_until,
 )
 
 
@@ -194,6 +195,37 @@ class UiFormattingTests(unittest.TestCase):
 
     def test_format_high_risk_hours_returns_empty_state_when_no_items(self) -> None:
         self.assertEqual(_format_high_risk_hours([]), "暂无")
+
+    def test_preserved_temporary_exception_until_clears_when_target_changes(self) -> None:
+        rule = Rule.create(
+            id="rule-1",
+            name="微信",
+            process_name="WeChat.exe",
+            temporary_exception_until="2026-04-22T10:15:00",
+        )
+
+        preserved = _preserved_temporary_exception_until(rule, "chrome.exe", "C:/Chrome/chrome.exe")
+        kept = _preserved_temporary_exception_until(rule, "WeChat.exe", "")
+
+        self.assertEqual(preserved, "")
+        self.assertEqual(kept, "2026-04-22T10:15:00")
+
+    def test_preserved_temporary_exception_until_requires_same_path_for_path_bound_rule(self) -> None:
+        rule = Rule.create(
+            id="rule-2",
+            name="飞书",
+            process_name="Feishu.exe",
+            process_path="D:/Apps/Feishu/Feishu.exe",
+            temporary_exception_until="2026-04-22T10:15:00",
+        )
+
+        preserved = _preserved_temporary_exception_until(
+            rule,
+            "Feishu.exe",
+            "E:/Portable/Feishu.exe",
+        )
+
+        self.assertEqual(preserved, "")
 
 
 if __name__ == "__main__":

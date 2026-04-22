@@ -78,11 +78,17 @@ data class AppRule(
     val dismissLabel: String = DEFAULT_DISMISS_LABEL,
     val delaySeconds: Int = DEFAULT_DELAY_SECONDS,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
+    val temporaryExceptionUntil: String = "",
     val dismissToHome: Boolean = true,
     val enabled: Boolean = true,
 ) {
     fun matches(packageName: String): Boolean {
         return enabled && this.packageName.equals(packageName, ignoreCase = true)
+    }
+
+    fun hasActiveTemporaryException(now: Instant): Boolean {
+        val until = instantOrNull(temporaryExceptionUntil) ?: return false
+        return until.isAfter(now)
     }
 
     companion object {

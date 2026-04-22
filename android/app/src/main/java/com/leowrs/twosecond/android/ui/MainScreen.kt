@@ -69,6 +69,7 @@ fun MainScreen(
     uiState: MainUiState,
     onSaveRule: (AppRule) -> Unit,
     onDeleteRule: (String) -> Unit,
+    onSnoozeRule: (String) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
     onClearLogs: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -141,6 +142,7 @@ fun MainScreen(
                         rule = rule,
                         onToggleEnabled = { enabled -> onToggleRule(rule.id, enabled) },
                         onEdit = { editingRule = rule },
+                        onSnooze = { onSnoozeRule(rule.id) },
                         onDelete = { onDeleteRule(rule.id) },
                     )
                 }
@@ -418,6 +420,7 @@ private fun RuleCard(
     rule: AppRule,
     onToggleEnabled: (Boolean) -> Unit,
     onEdit: () -> Unit,
+    onSnooze: () -> Unit,
     onDelete: () -> Unit,
 ) {
     ElevatedCard(onClick = onEdit) {
@@ -449,6 +452,9 @@ private fun RuleCard(
                 SummaryChip("倒计时 ${rule.delaySeconds}秒")
                 SummaryChip("冷却 ${rule.cooldownSeconds}秒")
                 SummaryChip(if (rule.dismissToHome) "放弃返回桌面" else "仅记录放弃")
+                if (rule.hasActiveTemporaryException(java.time.Instant.now())) {
+                    SummaryChip("放行到 ${formatTimestamp(rule.temporaryExceptionUntil)}")
+                }
             }
 
             Text(rule.promptTitle, style = MaterialTheme.typography.bodyMedium)
@@ -459,6 +465,9 @@ private fun RuleCard(
             )
 
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onSnooze) {
+                    Text("放行15分钟")
+                }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Rounded.Delete, contentDescription = "删除规则")
                 }
