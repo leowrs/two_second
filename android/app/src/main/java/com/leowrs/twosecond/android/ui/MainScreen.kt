@@ -59,7 +59,9 @@ import com.leowrs.twosecond.android.model.AppSummary
 import com.leowrs.twosecond.android.model.InstalledApp
 import com.leowrs.twosecond.android.model.IntentionCategories
 import com.leowrs.twosecond.android.model.MainUiState
+import com.leowrs.twosecond.android.model.RULE_TEMPLATES
 import com.leowrs.twosecond.android.model.UsageLogEntry
+import com.leowrs.twosecond.android.model.applyRuleTemplate
 import com.leowrs.twosecond.android.model.formatDuration
 import com.leowrs.twosecond.android.model.formatTimestamp
 
@@ -650,6 +652,45 @@ private fun RuleEditorDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    "快速模板",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RULE_TEMPLATES.forEach { template ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val updated = applyRuleTemplate(
+                                    initialRule.copy(
+                                        name = name,
+                                        promptTitle = promptTitle,
+                                        promptBody = promptBody,
+                                        continueLabel = continueLabel,
+                                        dismissLabel = dismissLabel,
+                                        delaySeconds = delayText.toIntOrNull() ?: initialRule.delaySeconds,
+                                        cooldownSeconds = cooldownText.toIntOrNull() ?: initialRule.cooldownSeconds,
+                                        dismissToHome = dismissToHome,
+                                        enabled = enabled,
+                                    ),
+                                    template.id,
+                                )
+                                promptTitle = updated.promptTitle
+                                promptBody = updated.promptBody
+                                continueLabel = updated.continueLabel
+                                dismissLabel = updated.dismissLabel
+                                delayText = updated.delaySeconds.toString()
+                                cooldownText = updated.cooldownSeconds.toString()
+                                dismissToHome = updated.dismissToHome
+                            },
+                            label = { Text(template.label) },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

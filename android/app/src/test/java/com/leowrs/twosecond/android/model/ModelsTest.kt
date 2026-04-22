@@ -38,6 +38,22 @@ class ModelsTest {
     }
 
     @Test
+    fun apply_rule_template_overrides_prompt_and_timing() {
+        val rule = AppRule(
+            name = "浏览器",
+            packageName = "com.android.chrome",
+        )
+
+        val updated = applyRuleTemplate(rule, "short-video")
+
+        assertEquals("别直接刷下去", updated.promptTitle)
+        assertEquals("看完就停", updated.continueLabel)
+        assertEquals(12, updated.delaySeconds)
+        assertEquals(90, updated.cooldownSeconds)
+        assertTrue(updated.dismissToHome)
+    }
+
+    @Test
     fun summary_counts_continue_dismiss_duration_and_rich_analytics() {
         val originalClock = ClockHolder.clock
         try {

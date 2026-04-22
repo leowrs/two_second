@@ -32,6 +32,7 @@ from .models import (
 )
 from .monitor import ForegroundWindowMonitor, ProcessMonitor
 from .process_control import PsutilProcessController
+from .rule_templates import RULE_TEMPLATES, apply_rule_template, find_rule_template_by_label
 
 
 def _format_prompt(template: str, process: ProcessInfo) -> str:
@@ -696,10 +697,23 @@ class TwoSecondApp:
         self.cooldown_var = tk.StringVar(value=str(DEFAULT_COOLDOWN_SECONDS))
         self.continue_label_var = tk.StringVar(value=DEFAULT_CONTINUE_LABEL)
         self.dismiss_label_var = tk.StringVar(value=DEFAULT_DISMISS_LABEL)
+        self.template_var = tk.StringVar()
         self.enabled_var = tk.BooleanVar(value=True)
         self.kill_on_dismiss_var = tk.BooleanVar(value=True)
 
         row = 0
+        ttk.Label(form, text="快速模板").grid(row=row, column=0, sticky="w", pady=4)
+        self.template_picker = ttk.Combobox(
+            form,
+            textvariable=self.template_var,
+            values=[template.label for template in RULE_TEMPLATES],
+            state="readonly",
+        )
+        self.template_picker.grid(row=row, column=1, sticky="ew", pady=4)
+        ttk.Button(form, text="应用模板", command=self.apply_selected_template).grid(
+            row=row, column=2, padx=(8, 0)
+        )
+        row += 1
         for label_text, widget in [
             ("名称", ttk.Entry(form, textvariable=self.name_var)),
             ("进程名", ttk.Entry(form, textvariable=self.process_name_var)),
@@ -810,6 +824,7 @@ class TwoSecondApp:
         self.name_var.set(rule.name)
         self.process_name_var.set(rule.process_name)
         self.process_path_var.set(rule.process_path)
+        self.template_var.set("")
         self.prompt_title_var.set(rule.prompt_title)
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
@@ -826,6 +841,7 @@ class TwoSecondApp:
         self.name_var.set("")
         self.process_name_var.set("")
         self.process_path_var.set("")
+        self.template_var.set("")
         self.prompt_title_var.set(DEFAULT_PROMPT_TITLE)
         self.delay_var.set(str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var.set(str(DEFAULT_COOLDOWN_SECONDS))
@@ -848,6 +864,29 @@ class TwoSecondApp:
         self.process_name_var.set(Path(selected).name)
         if not self.name_var.get().strip():
             self.name_var.set(Path(selected).stem)
+
+    def apply_selected_template(self) -> None:
+        template = find_rule_template_by_label(self.template_var.get())
+        if template is None:
+            self.status_var.set("先选择一个模板，再应用。")
+            return
+        rule = apply_rule_template(
+            Rule.create(
+                name=self.name_var.get().strip() or "模板预览",
+                process_name=self.process_name_var.get().strip(),
+                process_path=self.process_path_var.get().strip(),
+            ),
+            template.id,
+        )
+        self.prompt_title_var.set(rule.prompt_title)
+        self.delay_var.set(str(rule.delay_seconds))
+        self.cooldown_var.set(str(rule.cooldown_seconds))
+        self.continue_label_var.set(rule.continue_label)
+        self.dismiss_label_var.set(rule.dismiss_label)
+        self.kill_on_dismiss_var.set(rule.kill_on_dismiss)
+        self.prompt_body_text.delete("1.0", "end")
+        self.prompt_body_text.insert("1.0", rule.prompt_body)
+        self.status_var.set(f"已应用模板：{template.label}")
 
     def _rule_from_form(self) -> Rule:
         try:

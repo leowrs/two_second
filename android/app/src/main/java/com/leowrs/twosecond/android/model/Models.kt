@@ -24,6 +24,65 @@ val SUPPORTED_SESSION_OUTCOMES = listOf(
     SESSION_OUTCOME_UNNECESSARY,
 )
 
+data class RuleTemplate(
+    val id: String,
+    val label: String,
+    val promptTitle: String,
+    val promptBody: String,
+    val continueLabel: String,
+    val dismissLabel: String,
+    val delaySeconds: Int,
+    val cooldownSeconds: Int,
+    val dismissToHome: Boolean = true,
+)
+
+val RULE_TEMPLATES = listOf(
+    RuleTemplate(
+        id = "chat-reply",
+        label = "聊天回复",
+        promptTitle = "先回这条消息",
+        promptBody = "你刚打开了 {app}。先写清楚你具体要回复哪一条消息。",
+        continueLabel = "带着目标继续",
+        dismissLabel = "先不回复",
+        delaySeconds = 8,
+        cooldownSeconds = 45,
+        dismissToHome = true,
+    ),
+    RuleTemplate(
+        id = "work-checkin",
+        label = "工作处理",
+        promptTitle = "只处理这件工作",
+        promptBody = "你刚打开了 {app}。先确认这次要处理的工作事项，不要顺手扩散到别的任务。",
+        continueLabel = "只做这件事",
+        dismissLabel = "稍后再处理",
+        delaySeconds = 6,
+        cooldownSeconds = 30,
+        dismissToHome = false,
+    ),
+    RuleTemplate(
+        id = "research-browse",
+        label = "查资料",
+        promptTitle = "先写要查什么",
+        promptBody = "你刚打开了 {app}。先写清楚要查的关键词、页面或资料，不要漫无目的地逛。",
+        continueLabel = "查完就走",
+        dismissLabel = "先不开",
+        delaySeconds = 10,
+        cooldownSeconds = 60,
+        dismissToHome = true,
+    ),
+    RuleTemplate(
+        id = "short-video",
+        label = "短视频防刷",
+        promptTitle = "别直接刷下去",
+        promptBody = "你刚打开了 {app}。如果真有要看的内容，先写清楚具体目标；没有就现在退出。",
+        continueLabel = "看完就停",
+        dismissLabel = "现在退出",
+        delaySeconds = 12,
+        cooldownSeconds = 90,
+        dismissToHome = true,
+    ),
+)
+
 fun progressiveDelaySeconds(baseDelaySeconds: Int, triggerCountToday: Int): Int {
     val safeBaseDelay = maxOf(baseDelaySeconds, 0)
     if (triggerCountToday <= 1) {
@@ -31,6 +90,19 @@ fun progressiveDelaySeconds(baseDelaySeconds: Int, triggerCountToday: Int): Int 
     }
     val extraSeconds = minOf(12, maxOf(triggerCountToday - 1, 0) * 4)
     return safeBaseDelay + extraSeconds
+}
+
+fun applyRuleTemplate(rule: AppRule, templateId: String): AppRule {
+    val template = RULE_TEMPLATES.firstOrNull { it.id == templateId } ?: return rule
+    return rule.copy(
+        promptTitle = template.promptTitle,
+        promptBody = template.promptBody,
+        continueLabel = template.continueLabel,
+        dismissLabel = template.dismissLabel,
+        delaySeconds = template.delaySeconds,
+        cooldownSeconds = template.cooldownSeconds,
+        dismissToHome = template.dismissToHome,
+    )
 }
 
 data class IntentionCategoryOption(
