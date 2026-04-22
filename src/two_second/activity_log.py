@@ -43,6 +43,7 @@ class ActivityLogStore:
             entry.rule_name or entry.process_name for entry in entries if entry.rule_name or entry.process_name
         )
         target_effectiveness = _summarize_target_effectiveness(entries)
+        high_risk_hours = _summarize_high_risk_hours(entries)
         return {
             "total": len(entries),
             "continue": decisions.get("continue", 0),
@@ -66,6 +67,7 @@ class ActivityLogStore:
                 for target, count in target_counts.most_common(3)
             ],
             "target_effectiveness": target_effectiveness,
+            "high_risk_hours": high_risk_hours,
             "impulse_opens": sum(
                 1 for entry in entries if entry.intention_category in IMPULSE_CATEGORIES
             ),
@@ -133,9 +135,62 @@ def _summarize_target_effectiveness(entries: list[LogEntry]) -> list[dict[str, A
     ]
 
 
+def _summarize_high_risk_hours(entries: list[LogEntry]) -> list[dict[str, Any]]:
+    metrics: dict[int, dict[str, int]] = {}
+    for entry in entries:
+        hour = _local_hour_from_text(entry.timestamp)
+        if hour is None:
+            continue
+        hour_metrics = metrics.setdefault(
+            hour,
+            {"total": 0, "continue": 0, "impulse": 0, "tracked_seconds": 0},
+        )
+        hour_metrics["total"] += 1
+        if entry.decision == "continue":
+            hour_metrics["continue"] += 1
+            hour_metrics["tracked_seconds"] += entry.duration_seconds
+        if entry.intention_category in IMPULSE_CATEGORIES:
+            hour_metrics["impulse"] += 1
+
+    ranked = sorted(
+        (
+            item
+            for item in metrics.items()
+            if item[1]["impulse"] > 0
+        ),
+        key=lambda item: (
+            -_rounded_percentage(item[1]["impulse"], item[1]["total"]),
+            -_rounded_percentage(item[1]["continue"], item[1]["total"]),
+            -item[1]["total"],
+            item[0],
+        ),
+    )[:3]
+    return [
+        {
+            "label": f"{hour:02d}:00-{hour:02d}:59",
+            "total": values["total"],
+            "continue_rate": _rounded_percentage(values["continue"], values["total"]),
+            "impulse_rate": _rounded_percentage(values["impulse"], values["total"]),
+            "tracked_seconds": values["tracked_seconds"],
+        }
+        for hour, values in ranked
+    ]
+
+
+def _rounded_percentage(count: int, total: int) -> int:
+    if total <= 0:
+        return 0
+    return (count * 100 + total // 2) // total
+
+
 def _local_date_from_text(value: str) -> date | None:
     parsed = _parse_local_datetime(value)
     return parsed.date() if parsed is not None else None
+
+
+def _local_hour_from_text(value: str) -> int | None:
+    parsed = _parse_local_datetime(value)
+    return parsed.hour if parsed is not None else None
 
 
 def _parse_local_datetime(value: str) -> datetime | None:

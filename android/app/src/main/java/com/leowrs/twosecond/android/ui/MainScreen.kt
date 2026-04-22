@@ -293,6 +293,13 @@ private fun SummaryCard(summary: AppSummary) {
                     "${it.label} · 继续 ${it.continueRate}% · 放弃 ${it.dismissRate}% · 均时 ${formatDuration(it.averageDurationSeconds)}"
                 },
             )
+            SummaryListSection(
+                title = "高风险时段",
+                emptyText = "还没有足够数据",
+                items = summary.highRiskHours.map {
+                    "${it.label} · 冲动 ${it.impulseRate}% · 继续 ${it.continueRate}% · 记录 ${formatDuration(it.trackedSeconds)}"
+                },
+            )
         }
     }
 }

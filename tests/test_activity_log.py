@@ -191,6 +191,18 @@ class ActivityLogStoreTests(unittest.TestCase):
                     },
                 ],
             )
+            self.assertEqual(
+                summary["high_risk_hours"],
+                [
+                    {
+                        "label": "18:00-18:59",
+                        "total": 5,
+                        "continue_rate": 60,
+                        "impulse_rate": 40,
+                        "tracked_seconds": 135,
+                    }
+                ],
+            )
 
     def test_summarize_uses_uncategorized_fallback_for_legacy_entries(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -296,6 +308,107 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(summary["today_tracked_seconds"], 305)
             self.assertEqual(summary["today_impulse_opens"], 1)
             self.assertEqual(summary["target_effectiveness"][0]["average_duration_seconds"], 310)
+            self.assertEqual(summary["high_risk_hours"][0]["label"], "23:00-23:59")
+
+    def test_summarize_high_risk_hours_omits_non_impulse_only_history(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T09:00:00",
+                    rule_id="rule-1",
+                    rule_name="飞书",
+                    process_name="Feishu.exe",
+                    process_path="C:/Feishu.exe",
+                    pid=1,
+                    decision="continue",
+                    terminated=False,
+                    intention_category="回复消息",
+                    duration_seconds=60,
+                )
+            )
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T09:15:00",
+                    rule_id="rule-2",
+                    rule_name="浏览器",
+                    process_name="Chrome.exe",
+                    process_path="C:/Chrome.exe",
+                    pid=2,
+                    decision="dismiss",
+                    terminated=True,
+                    intention_category="查资料",
+                )
+            )
+
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 21, 20, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                summary = store.summarize()
+
+            self.assertEqual(summary["high_risk_hours"], [])
+
+    def test_summarize_high_risk_hours_rounds_fractional_rates_consistently(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T10:00:00",
+                    rule_id="rule-1",
+                    rule_name="小红书",
+                    process_name="XHS.exe",
+                    process_path="C:/XHS.exe",
+                    pid=1,
+                    decision="dismiss",
+                    terminated=True,
+                    intention_category="随便看看",
+                )
+            )
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T10:10:00",
+                    rule_id="rule-2",
+                    rule_name="抖音",
+                    process_name="Douyin.exe",
+                    process_path="C:/Douyin.exe",
+                    pid=2,
+                    decision="dismiss",
+                    terminated=True,
+                    intention_category="无聊/拖延",
+                )
+            )
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T10:20:00",
+                    rule_id="rule-3",
+                    rule_name="微信",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=3,
+                    decision="continue",
+                    terminated=False,
+                    intention_category="回复消息",
+                    duration_seconds=45,
+                )
+            )
+
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 21, 20, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                summary = store.summarize()
+
+            self.assertEqual(
+                summary["high_risk_hours"],
+                [
+                    {
+                        "label": "10:00-10:59",
+                        "total": 3,
+                        "continue_rate": 33,
+                        "impulse_rate": 67,
+                        "tracked_seconds": 45,
+                    }
+                ],
+            )
 
 
 if __name__ == "__main__":

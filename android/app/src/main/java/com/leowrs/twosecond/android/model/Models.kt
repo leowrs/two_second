@@ -121,6 +121,7 @@ data class AppSummary(
     val topCategories: List<SummaryCount> = emptyList(),
     val topTargets: List<SummaryCount> = emptyList(),
     val targetEffectiveness: List<TargetEffectivenessSummary> = emptyList(),
+    val highRiskHours: List<HourRiskSummary> = emptyList(),
     val impulseOpenCount: Int = 0,
 )
 
@@ -137,6 +138,14 @@ data class TargetEffectivenessSummary(
     val continueRate: Int,
     val dismissRate: Int,
     val averageDurationSeconds: Int,
+)
+
+data class HourRiskSummary(
+    val label: String,
+    val total: Int,
+    val continueRate: Int,
+    val impulseRate: Int,
+    val trackedSeconds: Int,
 )
 
 data class MainUiState(
@@ -173,6 +182,7 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
             }
         },
         targetEffectiveness = summarizeTargetEffectiveness(limit = 3),
+        highRiskHours = summarizeHighRiskHours(limit = 3),
         impulseOpenCount = count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
     )
 }
@@ -227,6 +237,43 @@ private fun List<UsageLogEntry>.summarizeTargetEffectiveness(limit: Int): List<T
         }
 }
 
+private fun List<UsageLogEntry>.summarizeHighRiskHours(limit: Int): List<HourRiskSummary> {
+    val metrics = linkedMapOf<Int, MutableHourRisk>()
+    forEach { entry ->
+        val hour = entry.localHourOrNull() ?: return@forEach
+        val current = metrics.getOrPut(hour) { MutableHourRisk() }
+        current.total += 1
+        if (entry.decision == Decision.CONTINUE.wireValue) {
+            current.continueCount += 1
+            current.trackedSeconds += entry.durationSeconds
+        }
+        if (entry.intentionCategory in IntentionCategories.impulseOpenCategories) {
+            current.impulseCount += 1
+        }
+    }
+    return metrics.entries
+        .asSequence()
+        .filter { it.value.impulseCount > 0 }
+        .sortedWith(
+            compareByDescending<Map.Entry<Int, MutableHourRisk>> {
+                roundedPercentage(it.value.impulseCount, it.value.total)
+            }.thenByDescending {
+                roundedPercentage(it.value.continueCount, it.value.total)
+            }.thenByDescending { it.value.total }
+                .thenBy { it.key }
+        )
+        .take(limit)
+        .map { (hour, value) ->
+            HourRiskSummary(
+                label = "%02d:00-%02d:59".format(hour, hour),
+                total = value.total,
+                continueRate = roundedPercentage(value.continueCount, value.total),
+                impulseRate = roundedPercentage(value.impulseCount, value.total),
+                trackedSeconds = value.trackedSeconds,
+            )
+        }.toList()
+}
+
 fun formatPrompt(template: String, appLabel: String, packageName: String): String {
     return template
         .replace("{app}", appLabel)
@@ -260,6 +307,10 @@ fun formatTimestamp(instantText: String): String {
 
 private fun UsageLogEntry.localDateOrNull(): LocalDate? {
     return instantOrNull(timestamp)?.atZone(ClockHolder.clock.zone)?.toLocalDate()
+}
+
+private fun UsageLogEntry.localHourOrNull(): Int? {
+    return instantOrNull(timestamp)?.atZone(ClockHolder.clock.zone)?.hour
 }
 
 private fun UsageLogEntry.countsForDate(targetDate: LocalDate): Boolean {
@@ -297,9 +348,23 @@ private fun instantOrNull(value: String): Instant? {
     }
 }
 
+private fun roundedPercentage(count: Int, total: Int): Int {
+    if (total <= 0) {
+        return 0
+    }
+    return ((count * 100) + (total / 2)) / total
+}
+
 private data class MutableTargetEffectiveness(
     var total: Int = 0,
     var continueCount: Int = 0,
     var dismissCount: Int = 0,
+    var trackedSeconds: Int = 0,
+)
+
+private data class MutableHourRisk(
+    var total: Int = 0,
+    var continueCount: Int = 0,
+    var impulseCount: Int = 0,
     var trackedSeconds: Int = 0,
 )

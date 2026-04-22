@@ -7,6 +7,7 @@ from two_second.ui import (
     InterventionOverlay,
     _build_summary_text,
     _display_intention,
+    _format_high_risk_hours,
     _format_target_effectiveness,
 )
 
@@ -141,6 +142,14 @@ class UiFormattingTests(unittest.TestCase):
                         "average_duration_seconds": 45,
                     },
                 ],
+                "high_risk_hours": [
+                    {
+                        "label": "22:00-22:59",
+                        "impulse_rate": 75,
+                        "continue_rate": 50,
+                        "tracked_seconds": 180,
+                    }
+                ],
             }
         )
 
@@ -149,6 +158,7 @@ class UiFormattingTests(unittest.TestCase):
         self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)
         self.assertIn("高频目标：微信×4、浏览器×2", text)
         self.assertIn("目标效果：微信 继续50% 放弃50% 均时2分0秒；浏览器 继续100% 放弃0% 均时45秒", text)
+        self.assertIn("高风险时段：22:00-22:59 冲动75% 继续50% 记录3分0秒", text)
 
     def test_format_target_effectiveness_uses_percentages_and_average_duration(self) -> None:
         text = _format_target_effectiveness(
@@ -163,6 +173,23 @@ class UiFormattingTests(unittest.TestCase):
         )
 
         self.assertEqual(text, "微信 继续67% 放弃33% 均时2分5秒")
+
+    def test_format_high_risk_hours_uses_impulse_continue_and_duration(self) -> None:
+        text = _format_high_risk_hours(
+            [
+                {
+                    "label": "23:00-23:59",
+                    "impulse_rate": 80,
+                    "continue_rate": 20,
+                    "tracked_seconds": 65,
+                }
+            ]
+        )
+
+        self.assertEqual(text, "23:00-23:59 冲动80% 继续20% 记录1分5秒")
+
+    def test_format_high_risk_hours_returns_empty_state_when_no_items(self) -> None:
+        self.assertEqual(_format_high_risk_hours([]), "暂无")
 
 
 if __name__ == "__main__":

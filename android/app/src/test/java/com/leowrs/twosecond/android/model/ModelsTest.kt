@@ -113,6 +113,32 @@ class ModelsTest {
                     it.label to Triple(it.continueRate, it.dismissRate, it.averageDurationSeconds)
                 },
             )
+            assertEquals(
+                listOf(
+                    HourRiskSummary(
+                        label = "15:00-15:59",
+                        total = 1,
+                        continueRate = 100,
+                        impulseRate = 100,
+                        trackedSeconds = 30,
+                    ),
+                    HourRiskSummary(
+                        label = "13:00-13:59",
+                        total = 1,
+                        continueRate = 0,
+                        impulseRate = 100,
+                        trackedSeconds = 0,
+                    ),
+                    HourRiskSummary(
+                        label = "14:00-14:59",
+                        total = 1,
+                        continueRate = 0,
+                        impulseRate = 100,
+                        trackedSeconds = 0,
+                    ),
+                ),
+                summary.highRiskHours,
+            )
         } finally {
             ClockHolder.clock = originalClock
         }
@@ -218,6 +244,98 @@ class ModelsTest {
             assertEquals(305, summary.todayTrackedSeconds)
             assertEquals(1, summary.todayImpulseOpenCount)
             assertEquals(310, summary.targetEffectiveness.single().averageDurationSeconds)
+            assertEquals("23:00-23:59", summary.highRiskHours.single().label)
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
+    fun summary_high_risk_hours_omits_non_impulse_only_history() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val summary = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T09:00:00Z",
+                    ruleId = "1",
+                    ruleName = "飞书",
+                    packageName = "com.ss.android.lark",
+                    appLabel = "飞书",
+                    decision = Decision.CONTINUE.wireValue,
+                    dismissedToHome = false,
+                    intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    durationSeconds = 60,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T09:15:00Z",
+                    ruleId = "2",
+                    ruleName = "浏览器",
+                    packageName = "com.android.chrome",
+                    appLabel = "浏览器",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                    intentionCategory = IntentionCategories.Research.wireValue,
+                ),
+            ).toSummary()
+
+            assertEquals(emptyList<HourRiskSummary>(), summary.highRiskHours)
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
+    fun summary_high_risk_hours_rounds_fractional_rates_consistently() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val summary = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T10:00:00Z",
+                    ruleId = "1",
+                    ruleName = "小红书",
+                    packageName = "com.xhs.app",
+                    appLabel = "小红书",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                    intentionCategory = IntentionCategories.CasualBrowsing.wireValue,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T10:10:00Z",
+                    ruleId = "2",
+                    ruleName = "抖音",
+                    packageName = "com.ss.android.ugc.aweme",
+                    appLabel = "抖音",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                    intentionCategory = IntentionCategories.BoredProcrastinating.wireValue,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T10:20:00Z",
+                    ruleId = "3",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = Decision.CONTINUE.wireValue,
+                    dismissedToHome = false,
+                    intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    durationSeconds = 45,
+                ),
+            ).toSummary()
+
+            assertEquals(
+                listOf(
+                    HourRiskSummary(
+                        label = "10:00-10:59",
+                        total = 3,
+                        continueRate = 33,
+                        impulseRate = 67,
+                        trackedSeconds = 45,
+                    ),
+                ),
+                summary.highRiskHours,
+            )
         } finally {
             ClockHolder.clock = originalClock
         }

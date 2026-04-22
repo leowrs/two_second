@@ -98,6 +98,19 @@ def _format_target_effectiveness(items: list[dict[str, object]]) -> str:
     return "；".join(formatted)
 
 
+def _format_high_risk_hours(items: list[dict[str, object]]) -> str:
+    if not items:
+        return "暂无"
+    formatted: list[str] = []
+    for item in items:
+        label = str(item.get("label", "")).strip() or "未知时段"
+        impulse_rate = int(item.get("impulse_rate", 0))
+        continue_rate = int(item.get("continue_rate", 0))
+        tracked = _format_duration(int(item.get("tracked_seconds", 0)))
+        formatted.append(f"{label} 冲动{impulse_rate}% 继续{continue_rate}% 记录{tracked}")
+    return "；".join(formatted)
+
+
 def _build_summary_text(summary: dict[str, object]) -> str:
     tracked_seconds = int(summary.get("tracked_seconds", 0))
     today_tracked_seconds = int(summary.get("today_tracked_seconds", 0))
@@ -124,7 +137,19 @@ def _build_summary_text(summary: dict[str, object]) -> str:
     target_effectiveness_line = "目标效果：" + _format_target_effectiveness(
         list(summary.get("target_effectiveness", []))
     )
-    return "\n".join((today_line, totals_line, top_categories_line, top_targets_line, target_effectiveness_line))
+    high_risk_hours_line = "高风险时段：" + _format_high_risk_hours(
+        list(summary.get("high_risk_hours", []))
+    )
+    return "\n".join(
+        (
+            today_line,
+            totals_line,
+            top_categories_line,
+            top_targets_line,
+            target_effectiveness_line,
+            high_risk_hours_line,
+        )
+    )
 
 
 class InterventionOverlay(tk.Toplevel):
