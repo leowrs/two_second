@@ -10,6 +10,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in os.sys.path:
+    os.sys.path.insert(0, str(ROOT / "src"))
+
+from two_second.models import SUPPORTED_INTENTION_CATEGORIES
 
 
 def find_visible_window(title_exact: str) -> tuple[int, int] | None:
@@ -106,6 +110,12 @@ def main() -> int:
     parser.add_argument("--process-path", default="", help="用于精确匹配的完整可执行文件路径")
     parser.add_argument("--timeout", type=float, default=12.0, help="等待弹窗和日志出现的秒数")
     parser.add_argument("--decision", choices=["dismiss", "continue"], default="dismiss")
+    parser.add_argument(
+        "--category",
+        choices=list(SUPPORTED_INTENTION_CATEGORIES),
+        default=SUPPORTED_INTENTION_CATEGORIES[0],
+        help="自动选择的结构化意图类别。",
+    )
     parser.add_argument("--intention", default="完成一次实时验证")
     parser.add_argument(
         "--stay-seconds",
@@ -143,6 +153,7 @@ def main() -> int:
 
         env = os.environ.copy()
         env["TWO_SECOND_AUTO_DECISION"] = args.decision
+        env["TWO_SECOND_AUTO_CATEGORY"] = args.category
         env["TWO_SECOND_AUTO_INTENTION"] = args.intention
         env["TWO_SECOND_AUTO_DECISION_DELAY_MS"] = "700"
 
@@ -195,12 +206,15 @@ def main() -> int:
                 ]
                 if overlay_seen and matched_entries:
                     last = matched_entries[-1]
+                    if last.get("intention_category") != args.category:
+                        raise RuntimeError(f"弹窗没有写入受支持的类别：{last}")
                     decision_label = "继续使用" if last.get("decision") == "continue" else "先不用"
                     print("实时验证通过。")
                     print(f"已看到弹窗：{overlay_seen}")
                     print(f"进程：{last.get('process_name')}")
                     print(f"路径：{last.get('process_path')}")
                     print(f"结果：{decision_label}")
+                    print(f"类别：{last.get('intention_category', '')}")
                     print(f"意图：{last.get('intention', '')}")
                     print(f"前台停留：{last.get('duration_seconds', 0)}秒")
                     print(f"时间：{last.get('timestamp')}")

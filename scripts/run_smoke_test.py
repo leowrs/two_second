@@ -19,6 +19,7 @@ from two_second.models import (
     MonitorEventKind,
     ProcessInfo,
     Rule,
+    SUPPORTED_INTENTION_CATEGORIES,
 )
 
 
@@ -27,6 +28,7 @@ class AutoContinueGate:
         return InterventionResponse(
             decision=Decision.CONTINUE,
             intention="做一次简短聚焦检查",
+            intention_category=SUPPORTED_INTENTION_CATEGORIES[2],
         )
 
 
@@ -81,9 +83,12 @@ def main() -> int:
         entry = second_entries[0]
         if entry.decision != "continue" or entry.duration_seconds != 45:
             raise RuntimeError(f"冒烟测试日志不符合预期：{entry.to_dict()}")
+        if entry.intention_category != SUPPORTED_INTENTION_CATEGORIES[2]:
+            raise RuntimeError(f"冒烟测试没有记录受支持的意图类别：{entry.to_dict()}")
 
         print("冒烟测试通过。")
         print(f"进程：{entry.process_name}")
+        print(f"类别：{entry.intention_category}")
         print(f"意图：{entry.intention}")
         print(f"时长：{entry.duration_seconds}秒")
         print(f"日志文件：{log_store.path}")

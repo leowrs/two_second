@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from .activity_log import ActivityLogStore
+from .activity_log import ActivityLogStore, UNCATEGORIZED_LABEL
 from .config import ConfigStore
 from .diagnostics import DiagnosticsLogger
 from .engine import InterventionEngine, InterventionGate
@@ -24,6 +24,7 @@ from .models import (
     MonitorEvent,
     ProcessInfo,
     Rule,
+    SUPPORTED_INTENTION_CATEGORIES,
 )
 from .monitor import ForegroundWindowMonitor, ProcessMonitor
 from .process_control import PsutilProcessController
@@ -63,6 +64,47 @@ def _format_enabled(enabled: bool) -> str:
     return "是" if enabled else "否"
 
 
+def _is_supported_category(category: str) -> bool:
+    return category in SUPPORTED_INTENTION_CATEGORIES
+
+
+def _display_intention(category: str, intention: str) -> str:
+    category_label = category if _is_supported_category(category) else UNCATEGORIZED_LABEL
+    intention_text = intention.strip()
+    return f"[{category_label}] {intention_text}" if intention_text else f"[{category_label}]"
+
+
+def _format_top_items(items: list[dict[str, object]], label_key: str, empty_label: str) -> str:
+    if not items:
+        return empty_label
+    formatted: list[str] = []
+    for item in items:
+        label = str(item.get(label_key, "")).strip() or empty_label
+        count = int(item.get("count", 0))
+        formatted.append(f"{label}×{count}")
+    return "、".join(formatted)
+
+
+def _build_summary_text(summary: dict[str, object]) -> str:
+    tracked_seconds = int(summary.get("tracked_seconds", 0))
+    totals_line = (
+        f"总计 {int(summary.get('total', 0))} | 继续 {int(summary.get('continue', 0))} | "
+        f"放弃 {int(summary.get('dismiss', 0))} | 冲动打开 {int(summary.get('impulse_opens', 0))} | "
+        f"已记录 {_format_duration(tracked_seconds)}"
+    )
+    top_categories_line = "高频类别：" + _format_top_items(
+        list(summary.get("top_categories", [])),
+        "category",
+        "暂无",
+    )
+    top_targets_line = "高频目标：" + _format_top_items(
+        list(summary.get("top_targets", [])),
+        "target",
+        "暂无",
+    )
+    return "\n".join((totals_line, top_categories_line, top_targets_line))
+
+
 class InterventionOverlay(tk.Toplevel):
     def __init__(self, master: tk.Tk, request: InterventionRequest) -> None:
         super().__init__(master)
@@ -72,6 +114,8 @@ class InterventionOverlay(tk.Toplevel):
         self._remaining_ms = self._deadline_ms
         self._countdown_complete = request.rule.delay_seconds <= 0
         self._auto_intention = os.environ.get("TWO_SECOND_AUTO_INTENTION", "").strip()
+        auto_category = os.environ.get("TWO_SECOND_AUTO_CATEGORY", "").strip()
+        self._auto_category = auto_category if _is_supported_category(auto_category) else ""
 
         self.title("two_second")
         self.configure(bg="#0b1220")
@@ -140,7 +184,7 @@ class InterventionOverlay(tk.Toplevel):
 
         prompt = tk.Label(
             card,
-            text="你现在打开这个应用，具体要完成什么？",
+            text="先选这次打开的类别，再补充具体要做什么（可选）。",
             fg="#e5e7eb",
             bg="#111827",
             font=("Segoe UI", 12, "bold"),
@@ -149,7 +193,7 @@ class InterventionOverlay(tk.Toplevel):
 
         prompt_hint = tk.Label(
             card,
-            text="例如：回复一条消息、发送一个文件、看一条通知，或进入一个会议。",
+            text="先用固定类别标记这次打开，再按需写下更具体的目标。",
             fg="#94a3b8",
             bg="#111827",
             font=("Segoe UI", 10),
@@ -157,6 +201,37 @@ class InterventionOverlay(tk.Toplevel):
             justify="left",
         )
         prompt_hint.pack(anchor="w", padx=74, pady=(4, 8))
+
+        category_label = tk.Label(
+            card,
+            text="意图类别",
+            fg="#e5e7eb",
+            bg="#111827",
+            font=("Segoe UI", 11, "bold"),
+        )
+        category_label.pack(anchor="w", padx=74)
+
+        self._category_var = tk.StringVar()
+        self._category_picker = ttk.Combobox(
+            card,
+            textvariable=self._category_var,
+            values=SUPPORTED_INTENTION_CATEGORIES,
+            state="readonly",
+            font=("Segoe UI", 11),
+        )
+        self._category_picker.pack(padx=74, fill="x", ipady=6, pady=(4, 10))
+        self._category_picker.bind("<<ComboboxSelected>>", self._handle_category_change)
+        if self._auto_category:
+            self._category_var.set(self._auto_category)
+
+        detail_label = tk.Label(
+            card,
+            text="具体要做什么（可选）",
+            fg="#e5e7eb",
+            bg="#111827",
+            font=("Segoe UI", 11, "bold"),
+        )
+        detail_label.pack(anchor="w", padx=74)
 
         self._intention_var = tk.StringVar()
         self._intention_entry = tk.Entry(
@@ -174,7 +249,7 @@ class InterventionOverlay(tk.Toplevel):
         if self._auto_intention:
             self._intention_var.set(self._auto_intention)
 
-        self._validation_var = tk.StringVar(value="继续前先写清楚当前要做的事。")
+        self._validation_var = tk.StringVar(value="先选择一个意图类别。")
         validation = tk.Label(
             card,
             textvariable=self._validation_var,
@@ -238,6 +313,10 @@ class InterventionOverlay(tk.Toplevel):
     def _current_intention(self) -> str:
         return self._intention_var.get().strip()
 
+    def _current_category(self) -> str:
+        category = self._category_var.get().strip()
+        return category if _is_supported_category(category) else ""
+
     def _refresh_countdown(self) -> None:
         remaining_seconds = max(0, (self._remaining_ms + 999) // 1000)
         if remaining_seconds > 0:
@@ -246,16 +325,19 @@ class InterventionOverlay(tk.Toplevel):
             self._countdown_var.set("现在可以继续")
 
     def _refresh_continue_state(self) -> None:
-        intention = self._current_intention()
-        ready = self._countdown_complete and bool(intention)
+        category = self._current_category()
+        ready = self._countdown_complete and bool(category)
         self._continue_button.configure(state="normal" if ready else "disabled")
-        if not intention:
-            self._validation_var.set("继续前先写清楚当前要做的事。")
+        if not category:
+            self._validation_var.set("先选择一个意图类别。")
         elif not self._countdown_complete:
             remaining_seconds = max(0, (self._remaining_ms + 999) // 1000)
-            self._validation_var.set(f"再等 {remaining_seconds} 秒，然后带着这个目标继续。")
+            self._validation_var.set(f"已选“{category}”。再等 {remaining_seconds} 秒，然后继续。")
         else:
             self._validation_var.set("可以继续了。继续后会开始记录这次前台使用时长。")
+
+    def _handle_category_change(self, _event: object) -> None:
+        self._refresh_continue_state()
 
     def _handle_intention_change(self, _event: object) -> None:
         self._refresh_continue_state()
@@ -280,17 +362,26 @@ class InterventionOverlay(tk.Toplevel):
             self.after(200, self._tick)
 
     def _choose(self, decision: Decision) -> None:
+        category = self._current_category()
         intention = self._current_intention()
-        if decision == Decision.CONTINUE and not intention:
-            self._validation_var.set("继续前需要先说明你要做什么。")
+        if not category:
+            self._validation_var.set("先选择一个意图类别，再决定是否继续。")
             return
-        self._response = InterventionResponse(decision=decision, intention=intention)
+        self._response = InterventionResponse(
+            decision=decision,
+            intention=intention,
+            intention_category=category,
+        )
         self.grab_release()
         self.destroy()
 
     def wait_for_result(self) -> InterventionResponse:
         self.wait_window()
-        return self._response or InterventionResponse(decision=Decision.DISMISS, intention="")
+        return self._response or InterventionResponse(
+            decision=Decision.DISMISS,
+            intention="",
+            intention_category="",
+        )
 
 
 class TkInterventionGate(InterventionGate):
@@ -339,6 +430,7 @@ class TwoSecondApp:
 
         self.status_var = tk.StringVar(value="就绪")
         self.summary_var = tk.StringVar(value="")
+        self.summary_details_var = tk.StringVar(value="")
         self.active_session_var = tk.StringVar(value="当前没有正在记录的会话")
 
         self._event_queue: queue.Queue[MonitorEvent] = queue.Queue()
@@ -468,17 +560,25 @@ class TwoSecondApp:
 
         example = ttk.Label(
             form,
-            text="提示正文支持 {app} 和 {path}。弹窗中继续前必须填写当前意图。",
+            text="提示正文支持 {app} 和 {path}。弹窗中继续前必须先选择意图类别，可选填写更具体的文字意图。",
             foreground="#475569",
         )
         example.grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         activity_tab.columnconfigure(0, weight=1)
-        activity_tab.rowconfigure(1, weight=1)
+        activity_tab.rowconfigure(2, weight=1)
         activity_toolbar = ttk.Frame(activity_tab)
         activity_toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         ttk.Button(activity_toolbar, text="刷新", command=self.refresh_logs).pack(side="left")
         ttk.Label(activity_toolbar, textvariable=self.summary_var).pack(side="right")
+
+        summary_panel = ttk.LabelFrame(activity_tab, text="摘要", padding=10)
+        summary_panel.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        ttk.Label(
+            summary_panel,
+            textvariable=self.summary_details_var,
+            justify="left",
+        ).pack(anchor="w")
 
         self.log_table = ttk.Treeview(
             activity_tab,
@@ -496,7 +596,7 @@ class TwoSecondApp:
         ]:
             self.log_table.heading(column, text=title)
             self.log_table.column(column, width=width, anchor="center" if column != "intention" else "w")
-        self.log_table.grid(row=1, column=0, sticky="nsew")
+        self.log_table.grid(row=2, column=0, sticky="nsew")
 
         status_bar = ttk.Frame(self.root)
         status_bar.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 12))
@@ -641,7 +741,11 @@ class TwoSecondApp:
         response = TkInterventionGate(self.root).present(request)
         self.status_var.set(
             f"测试结果：{_format_decision_label(response.decision.value, terminated=False)}"
-            + (f" | 意图：{response.intention}" if response.intention else "")
+            + (
+                f" | {_display_intention(response.intention_category, response.intention)}"
+                if response.intention_category or response.intention
+                else ""
+            )
         )
 
     def refresh_logs(self) -> None:
@@ -659,15 +763,16 @@ class TwoSecondApp:
                     entry.timestamp,
                     entry.rule_name,
                     entry.process_name,
-                    entry.intention or "--",
+                    _display_intention(entry.intention_category, entry.intention),
                     decision_label,
                     duration_label,
                 ),
             )
         summary = self.log_store.summarize()
         self.summary_var.set(
-            f"总计 {summary['total']} | 继续 {summary['continue']} | 放弃 {summary['dismiss']} | 已记录 {_format_duration(summary['tracked_seconds'])}"
+            f"最近 {len(entries)} 条记录"
         )
+        self.summary_details_var.set(_build_summary_text(summary))
 
     def _drain_process_events(self) -> None:
         refreshed = False
@@ -701,7 +806,11 @@ class TwoSecondApp:
             self.active_session_var.set("当前没有正在记录的会话")
         else:
             elapsed_seconds = max(0, int((datetime.now() - session.started_at).total_seconds()))
-            intention_suffix = f" | {session.intention}" if session.intention else ""
+            intention_suffix = (
+                f" | {_display_intention(session.intention_category, session.intention)}"
+                if session.intention_category or session.intention
+                else ""
+            )
             self.active_session_var.set(
                 f"记录中：{session.process.display_name} | {_format_duration(elapsed_seconds)}{intention_suffix}"
             )

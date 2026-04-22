@@ -23,10 +23,11 @@
 - 按规则匹配指定可执行文件
 - 当受控应用切到前台时弹出全屏拦截层
 - 倒计时结束前不能继续
-- 继续前必须填写当前意图
+- 继续或放弃前都要先选择结构化意图类别，文字意图可选补充
 - 继续后开始记录该应用保持前台状态的时长
 - 放弃时立即写日志，并可按规则选择是否关闭目标进程
 - `config.json`、`interventions.jsonl`、`diagnostics.jsonl` 持久化
+- 活动记录页显示总次数、冲动打开次数、Top 类别、Top 目标应用
 - 自动化冒烟测试、实时前台验证脚本、PyInstaller 便携打包脚本
 
 ## Windows 快速开始
@@ -95,19 +96,19 @@ python -m unittest discover -s tests -v
 python scripts\run_smoke_test.py
 ```
 
-这个脚本会在引擎层模拟一次完整前台会话，验证意图是否保留，以及离开应用时是否正确写入停留时长。
+这个脚本会在引擎层模拟一次完整前台会话，验证结构化意图类别和文字意图是否保留，以及离开应用时是否正确写入停留时长。
 
 实时前台验证：
 
 ```powershell
-python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu.exe --process-path D:\Feishu\app\Feishu.exe --decision continue --intention "回复一条紧急消息" --stay-seconds 2.5
+python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu.exe --process-path D:\Feishu\app\Feishu.exe --decision continue --category "回复消息" --intention "回复一条紧急消息" --stay-seconds 2.5
 ```
 
 说明：
 
 - 这个脚本默认通过仓库里的 `.venv\Scripts\python.exe` 启动 `two_second`。
 - 也就是说，先跑完“快速开始”里的虚拟环境和 `pip install -e .`。
-- 它会激活目标窗口、自动填写意图、切走目标窗口，并检查日志与诊断事件是否同时出现。
+- 它会激活目标窗口、自动选择结构化意图类别、自动填写意图、切走目标窗口，并检查日志与诊断事件是否同时出现。
 
 ## 建议的首次手动演示
 
@@ -115,9 +116,9 @@ python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu
 2. 为 `notepad.exe` 添加一条规则。
 3. 保持默认的 8 秒倒计时，并启用“放弃时关闭应用”。
 4. 启动记事本或把记事本切到前台。
-5. 弹窗应出现，并要求填写当前意图。
-6. 输入意图，选择继续，再切到别的窗口。
-7. “活动记录”页签中应看到这次意图和对应的前台停留时长。
+5. 弹窗应出现，并要求先选择意图类别。
+6. 选择类别，可选输入更具体的意图，选择继续，再切到别的窗口。
+7. “活动记录”页签中应看到这次类别、意图和对应的前台停留时长，以及上方的类别/目标汇总。
 
 ## Android 版本
 

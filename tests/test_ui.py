@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import unittest
+
+from two_second.models import Decision, SUPPORTED_INTENTION_CATEGORIES
+from two_second.ui import InterventionOverlay, _build_summary_text, _display_intention
+
+
+class FakeVar:
+    def __init__(self, value: str = "") -> None:
+        self.value = value
+
+    def get(self) -> str:
+        return self.value
+
+    def set(self, value: str) -> None:
+        self.value = value
+
+
+class FakeButton:
+    def __init__(self) -> None:
+        self.state = "disabled"
+
+    def configure(self, **kwargs: str) -> None:
+        if "state" in kwargs:
+            self.state = kwargs["state"]
+
+    def cget(self, key: str) -> str:
+        if key != "state":
+            raise KeyError(key)
+        return self.state
+
+
+class OverlayLogicTests(unittest.TestCase):
+    def _make_overlay(self) -> InterventionOverlay:
+        overlay = object.__new__(InterventionOverlay)
+        overlay._category_var = FakeVar()
+        overlay._intention_var = FakeVar()
+        overlay._validation_var = FakeVar()
+        overlay._continue_button = FakeButton()
+        overlay._countdown_complete = False
+        overlay._remaining_ms = 2000
+        overlay._response = None
+        overlay.grab_release = lambda: None
+        overlay.destroy = lambda: None
+        return overlay
+
+    def test_continue_stays_disabled_until_category_selected_and_countdown_finishes(self) -> None:
+        overlay = self._make_overlay()
+
+        overlay._refresh_continue_state()
+        self.assertEqual(overlay._continue_button.state, "disabled")
+        self.assertEqual(overlay._validation_var.get(), "先选择一个意图类别。")
+
+        overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[0])
+        overlay._refresh_continue_state()
+        self.assertEqual(overlay._continue_button.state, "disabled")
+        self.assertIn("再等 2 秒", overlay._validation_var.get())
+
+        overlay._countdown_complete = True
+        overlay._refresh_continue_state()
+        self.assertEqual(overlay._continue_button.state, "normal")
+        self.assertEqual(
+            overlay._validation_var.get(),
+            "可以继续了。继续后会开始记录这次前台使用时长。",
+        )
+
+    def test_choose_requires_supported_category_and_persists_category_and_text(self) -> None:
+        overlay = self._make_overlay()
+        overlay._intention_var.set("回复老板一条消息")
+
+        overlay._choose(Decision.CONTINUE)
+        self.assertIsNone(overlay._response)
+        self.assertEqual(overlay._validation_var.get(), "先选择一个意图类别，再决定是否继续。")
+
+        overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[0])
+        overlay._choose(Decision.CONTINUE)
+        self.assertIsNotNone(overlay._response)
+        assert overlay._response is not None
+        self.assertEqual(overlay._response.decision, Decision.CONTINUE)
+        self.assertEqual(overlay._response.intention_category, SUPPORTED_INTENTION_CATEGORIES[0])
+        self.assertEqual(overlay._response.intention, "回复老板一条消息")
+
+    def test_dismiss_also_requires_supported_category(self) -> None:
+        overlay = self._make_overlay()
+
+        overlay._choose(Decision.DISMISS)
+        self.assertIsNone(overlay._response)
+
+        overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[-1])
+        overlay._choose(Decision.DISMISS)
+        self.assertEqual(overlay._response.intention_category, SUPPORTED_INTENTION_CATEGORIES[-1])
+
+
+class UiFormattingTests(unittest.TestCase):
+    def test_display_intention_uses_uncategorized_fallback(self) -> None:
+        self.assertEqual(_display_intention("", ""), "[未分类]")
+        self.assertEqual(_display_intention("", "查点资料"), "[未分类] 查点资料")
+        self.assertEqual(
+            _display_intention(SUPPORTED_INTENTION_CATEGORIES[2], "查竞品资料"),
+            "[查资料] 查竞品资料",
+        )
+
+    def test_build_summary_text_includes_totals_impulse_categories_and_targets(self) -> None:
+        text = _build_summary_text(
+            {
+                "total": 7,
+                "continue": 4,
+                "dismiss": 3,
+                "tracked_seconds": 125,
+                "impulse_opens": 2,
+                "top_categories": [
+                    {"category": "回复消息", "count": 3},
+                    {"category": "无聊/拖延", "count": 2},
+                ],
+                "top_targets": [
+                    {"target": "微信", "count": 4},
+                    {"target": "浏览器", "count": 2},
+                ],
+            }
+        )
+
+        self.assertIn("总计 7 | 继续 4 | 放弃 3 | 冲动打开 2 | 已记录 2分5秒", text)
+        self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)
+        self.assertIn("高频目标：微信×4、浏览器×2", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
