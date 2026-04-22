@@ -22,12 +22,32 @@
 
 ## 当前目录里的关键文件
 
-- `src/`：iPhone 前端界面、暂停层、会话与日志逻辑
+- `src/`：iPhone 前端界面、暂停层、结构化意图分类、会话与日志逻辑
 - `vite.config.ts`：PWA manifest 与构建配置
 - `capacitor.config.ts`：Capacitor 原生壳配置
 - `ios/`：已提交到仓库的 Xcode 工程
 - `package.json`：Bun / Vite / Capacitor 脚本入口
 - `bun.lock`：锁定依赖版本，CI 使用 `--frozen-lockfile`
+
+## 当前交互与分析能力
+
+当前 iPhone Web / PWA 版本已经支持：
+
+- 在暂停层先选择结构化意图类别，再填写自由文本意图
+- 新的继续打开动作要求先完成倒计时、填写意图，并选择类别
+- 日志与活跃会话都会把类别一起写入 localStorage
+- 旧日志即使没有类别字段，也会继续正常加载，并在 UI 中显示为“未分类”
+- 首页分析区会显示：继续打开次数、成功放弃次数、冲动打开次数、总停留时长
+- 活动区会显示高频类别、高频目标站点，以及每条日志对应的类别
+
+当前内置结构化类别为：
+
+- 回复消息
+- 处理工作
+- 查资料
+- 看通知
+- 随便看看
+- 无聊/拖延
 
 ## 前置要求
 
@@ -97,6 +117,8 @@ bun run dev
 cd iphone-web
 bun run build
 ```
+
+当前 milestone 至少要保证这个构建命令通过；仓库里暂时没有额外的轻量测试套件，因此 iPhone Web 端仍以构建验证为主。
 
 ### 2. Capacitor iOS Shell
 

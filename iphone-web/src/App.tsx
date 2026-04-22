@@ -23,6 +23,7 @@ type SessionLog = {
   targetId: string;
   targetName: string;
   intention: string;
+  intentionCategory: string;
   outcome: SessionOutcome;
   createdAt: string;
   openedAt?: string;
@@ -36,6 +37,7 @@ type ActiveSession = {
   targetName: string;
   url: string;
   intention: string;
+  intentionCategory: string;
   openedAt: string;
 };
 
@@ -47,9 +49,24 @@ type TargetDraft = {
   cooldownMinutes: number;
 };
 
+type CountStat = {
+  label: string;
+  count: number;
+};
+
 const TARGETS_KEY = "two_second_iphone_targets";
 const LOGS_KEY = "two_second_iphone_logs";
 const SESSION_KEY = "two_second_iphone_active_session";
+const UNCATEGORIZED_LABEL = "未分类";
+const IMPULSE_CATEGORIES = new Set(["随便看看", "无聊/拖延"]);
+const INTENTION_CATEGORIES = [
+  "回复消息",
+  "处理工作",
+  "查资料",
+  "看通知",
+  "随便看看",
+  "无聊/拖延",
+] as const;
 
 const accentPalette = ["#f97316", "#22c55e", "#38bdf8", "#f43f5e", "#a855f7", "#facc15"];
 
@@ -119,6 +136,49 @@ const emptyDraft: TargetDraft = {
   cooldownMinutes: 20,
 };
 
+const analyticsGridStyle: CSSProperties = {
+  display: "grid",
+  gap: "1rem",
+  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+  marginBottom: "1rem",
+};
+
+const analyticsCardStyle: CSSProperties = {
+  padding: "1rem",
+  borderRadius: "18px",
+  background: "rgba(15, 23, 42, 0.35)",
+  border: "1px solid rgba(148, 163, 184, 0.18)",
+  display: "grid",
+  gap: "0.75rem",
+};
+
+const analyticsListStyle: CSSProperties = {
+  display: "grid",
+  gap: "0.55rem",
+  margin: 0,
+};
+
+const categoryPickerStyle: CSSProperties = {
+  display: "grid",
+  gap: "0.6rem",
+};
+
+const categoryOptionsStyle: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.6rem",
+};
+
+const categoryChipStyle = (selected: boolean): CSSProperties => ({
+  borderRadius: "999px",
+  border: `1px solid ${selected ? "rgba(248, 250, 252, 0.7)" : "rgba(148, 163, 184, 0.24)"}`,
+  background: selected ? "rgba(248, 250, 252, 0.16)" : "rgba(15, 23, 42, 0.24)",
+  color: "inherit",
+  padding: "0.55rem 0.9rem",
+  fontSize: "0.95rem",
+  lineHeight: 1.2,
+});
+
 function loadJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") {
     return fallback;
@@ -162,13 +222,113 @@ function clampMinutes(value: number): number {
   return Math.min(180, Math.max(1, Math.round(value)));
 }
 
+function normalizeString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function normalizeOutcome(value: unknown): SessionOutcome {
+  return value === "dismissed" || value === "opened" || value === "completed" ? value : "dismissed";
+}
+
+function normalizeSessionLog(value: unknown): SessionLog | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const candidate = value as Partial<SessionLog>;
+  const id = normalizeString(candidate.id);
+  const targetId = normalizeString(candidate.targetId);
+  const targetName = normalizeString(candidate.targetName);
+  const createdAt = normalizeString(candidate.createdAt);
+
+  if (!id || !targetId || !targetName || !createdAt) {
+    return null;
+  }
+
+  return {
+    id,
+    targetId,
+    targetName,
+    intention: normalizeString(candidate.intention),
+    intentionCategory: normalizeString(candidate.intentionCategory),
+    outcome: normalizeOutcome(candidate.outcome),
+    createdAt,
+    openedAt: normalizeString(candidate.openedAt) || undefined,
+    endedAt: normalizeString(candidate.endedAt) || undefined,
+    durationSeconds:
+      typeof candidate.durationSeconds === "number" && Number.isFinite(candidate.durationSeconds)
+        ? candidate.durationSeconds
+        : undefined,
+  };
+}
+
+function loadLogs(): SessionLog[] {
+  const stored = loadJson<unknown>(LOGS_KEY, []);
+  if (!Array.isArray(stored)) {
+    return [];
+  }
+  return stored.map(normalizeSessionLog).filter((entry): entry is SessionLog => Boolean(entry));
+}
+
+function normalizeActiveSession(value: unknown): ActiveSession | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const candidate = value as Partial<ActiveSession>;
+  const id = normalizeString(candidate.id);
+  const targetId = normalizeString(candidate.targetId);
+  const targetName = normalizeString(candidate.targetName);
+  const url = normalizeString(candidate.url);
+  const openedAt = normalizeString(candidate.openedAt);
+
+  if (!id || !targetId || !targetName || !url || !openedAt) {
+    return null;
+  }
+
+  return {
+    id,
+    targetId,
+    targetName,
+    url,
+    intention: normalizeString(candidate.intention),
+    intentionCategory: normalizeString(candidate.intentionCategory),
+    openedAt,
+  };
+}
+
+function loadActiveSession(): ActiveSession | null {
+  return normalizeActiveSession(loadJson<unknown>(SESSION_KEY, null));
+}
+
+function buildTopCounts(items: string[], limit = 3, fallbackLabel?: string): CountStat[] {
+  const counts = new Map<string, number>();
+  items.forEach((item) => {
+    const normalized = item.trim() || fallbackLabel;
+    if (!normalized) {
+      return;
+    }
+    counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+  });
+
+  return [...counts.entries()]
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], "zh-Hans-CN"))
+    .slice(0, limit)
+    .map(([label, count]) => ({ label, count }));
+}
+
+function getCategoryLabel(category: string): string {
+  return category.trim() || UNCATEGORIZED_LABEL;
+}
+
 export default function App() {
   const [targets, setTargets] = useState<Target[]>(() => loadJson(TARGETS_KEY, defaultTargets));
-  const [logs, setLogs] = useState<SessionLog[]>(() => loadJson(LOGS_KEY, []));
-  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => loadJson(SESSION_KEY, null));
+  const [logs, setLogs] = useState<SessionLog[]>(() => loadLogs());
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => loadActiveSession());
   const [focusedTargetId, setFocusedTargetId] = useState<string | null>(null);
   const [countdownRemaining, setCountdownRemaining] = useState(0);
   const [intention, setIntention] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [draft, setDraft] = useState<TargetDraft>(emptyDraft);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -222,11 +382,16 @@ export default function App() {
     const opened = logs.filter((entry) => entry.outcome === "opened" || entry.outcome === "completed");
     const dismissed = logs.filter((entry) => entry.outcome === "dismissed");
     const totalDuration = completed.reduce((sum, entry) => sum + (entry.durationSeconds ?? 0), 0);
+    const impulseOpens = opened.filter((entry) => IMPULSE_CATEGORIES.has(entry.intentionCategory)).length;
+
     return {
       opened: opened.length,
       dismissed: dismissed.length,
       completed: completed.length,
       totalDuration,
+      impulseOpens,
+      topCategories: buildTopCounts(logs.map((entry) => entry.intentionCategory), 3, UNCATEGORIZED_LABEL),
+      topTargets: buildTopCounts(logs.map((entry) => entry.targetName), 3),
     };
   }, [logs]);
 
@@ -237,6 +402,7 @@ export default function App() {
   function openIntervention(targetId: string) {
     setFocusedTargetId(targetId);
     setIntention("");
+    setSelectedCategory("");
     setLaunchError(null);
   }
 
@@ -244,6 +410,7 @@ export default function App() {
     setFocusedTargetId(null);
     setCountdownRemaining(0);
     setIntention("");
+    setSelectedCategory("");
     setLaunchError(null);
   }
 
@@ -253,6 +420,7 @@ export default function App() {
       targetId: target.id,
       targetName: target.name,
       intention: intention.trim(),
+      intentionCategory: selectedCategory,
       outcome: "dismissed",
       createdAt: new Date().toISOString(),
     };
@@ -280,7 +448,7 @@ export default function App() {
   }
 
   async function launchTarget() {
-    if (!focusedTarget || countdownRemaining > 0 || !intention.trim()) {
+    if (!focusedTarget || countdownRemaining > 0 || !intention.trim() || !selectedCategory) {
       return;
     }
 
@@ -300,6 +468,7 @@ export default function App() {
       targetName: focusedTarget.name,
       url: focusedTarget.url,
       intention: intention.trim(),
+      intentionCategory: selectedCategory,
       openedAt,
     };
 
@@ -308,6 +477,7 @@ export default function App() {
       targetId: focusedTarget.id,
       targetName: focusedTarget.name,
       intention: intention.trim(),
+      intentionCategory: selectedCategory,
       outcome: "opened",
       createdAt: openedAt,
       openedAt,
@@ -361,6 +531,7 @@ export default function App() {
         entry.id === activeSession.id
           ? {
               ...entry,
+              intentionCategory: entry.intentionCategory || activeSession.intentionCategory,
               outcome: "completed",
               endedAt,
               durationSeconds,
@@ -426,6 +597,10 @@ export default function App() {
             <strong>{stats.dismissed}</strong>
           </article>
           <article>
+            <span>冲动打开</span>
+            <strong>{stats.impulseOpens}</strong>
+          </article>
+          <article>
             <span>记录停留</span>
             <strong>{formatDuration(stats.totalDuration)}</strong>
           </article>
@@ -436,7 +611,10 @@ export default function App() {
             <div>
               <span className="eyebrow">当前会话</span>
               <h2>{activeSession.targetName}</h2>
-              <p>{activeSession.intention}</p>
+              <p>
+                {getCategoryLabel(activeSession.intentionCategory)}
+                {activeSession.intention ? ` · ${activeSession.intention}` : ""}
+              </p>
             </div>
             <div className="session-actions">
               <strong>{formatDuration(activeSessionSeconds)}</strong>
@@ -592,6 +770,41 @@ export default function App() {
         <article className="timeline-panel">
           <span className="eyebrow">Activity Log</span>
           <h2>你最近是主动打开，还是已经开始会放弃了？</h2>
+
+          <div style={analyticsGridStyle}>
+            <section style={analyticsCardStyle}>
+              <strong>高频类别</strong>
+              {stats.topCategories.length > 0 ? (
+                <div style={analyticsListStyle}>
+                  {stats.topCategories.map((item) => (
+                    <div key={item.label} className="timeline-meta">
+                      <span>{item.label}</span>
+                      <span>{item.count} 次</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="empty-state">还没有足够日志来统计类别。</p>
+              )}
+            </section>
+
+            <section style={analyticsCardStyle}>
+              <strong>高频目标站点</strong>
+              {stats.topTargets.length > 0 ? (
+                <div style={analyticsListStyle}>
+                  {stats.topTargets.map((item) => (
+                    <div key={item.label} className="timeline-meta">
+                      <span>{item.label}</span>
+                      <span>{item.count} 次</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="empty-state">还没有足够日志来统计目标站点。</p>
+              )}
+            </section>
+          </div>
+
           <div className="timeline-list">
             {logs.length === 0 ? (
               <p className="empty-state">还没有日志。先从一个最常失控的入口开始。</p>
@@ -604,6 +817,7 @@ export default function App() {
                   </div>
                   <p>{entry.intention || "这次没有填写意图。"}</p>
                   <div className="timeline-meta">
+                    <span>类别：{getCategoryLabel(entry.intentionCategory)}</span>
                     <span>结果：{entry.outcome === "dismissed" ? "放弃打开" : entry.outcome === "completed" ? "已结束会话" : "已打开目标"}</span>
                     {entry.durationSeconds ? <span>停留：{formatDuration(entry.durationSeconds)}</span> : null}
                   </div>
@@ -640,6 +854,26 @@ export default function App() {
               </div>
             </div>
 
+            <div style={categoryPickerStyle}>
+              <strong>先选这次的目的类别</strong>
+              <div style={categoryOptionsStyle}>
+                {INTENTION_CATEGORIES.map((category) => {
+                  const selected = selectedCategory === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      style={categoryChipStyle(selected)}
+                      onClick={() => setSelectedCategory(category)}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="eyebrow">必须先选类别，倒计时结束后才能继续打开。</span>
+            </div>
+
             <label className="intention-field">
               当前意图
               <textarea
@@ -652,6 +886,7 @@ export default function App() {
             {launchError ? <p className="launch-error">{launchError}</p> : null}
 
             <div className="sheet-meta">
+              <span>类别：{getCategoryLabel(selectedCategory)}</span>
               <span>建议会话：{focusedTarget.sessionMinutes} 分钟</span>
               <span>结束后冷却：{focusedTarget.cooldownMinutes} 分钟</span>
             </div>
@@ -670,7 +905,7 @@ export default function App() {
               <button
                 type="button"
                 className="primary-button"
-                disabled={countdownRemaining > 0 || !intention.trim()}
+                disabled={countdownRemaining > 0 || !intention.trim() || !selectedCategory}
                 onClick={launchTarget}
               >
                 打开 {focusedTarget.name}
