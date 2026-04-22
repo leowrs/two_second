@@ -5,19 +5,25 @@ import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import com.leowrs.twosecond.android.data.TriggerStateSnapshot
 import com.leowrs.twosecond.android.data.TwoSecondStore
 import com.leowrs.twosecond.android.model.ActiveUsageSession
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
 import com.leowrs.twosecond.android.model.UsageLogEntry
+import com.leowrs.twosecond.android.model.progressiveDelaySeconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 class FocusGuardAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -25,17 +31,32 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     private lateinit var overlayController: InterventionOverlayController
 
     private var rules: List<AppRule> = emptyList()
+    private var recentLogs: List<UsageLogEntry> = emptyList()
     private var currentForegroundPackage: String? = null
     private var activeSession: ActiveUsageSession? = null
     private var pendingRulePackageAfterReview: String? = null
+    private var dailyTriggerDate: LocalDate? = null
+    private val dailyTriggerCounts = mutableMapOf<String, Int>()
     private val lastTriggeredAt = mutableMapOf<String, Instant>()
 
     override fun onServiceConnected() {
         store = TwoSecondStore.from(this)
         overlayController = InterventionOverlayController(this, ::handleOverlayDecision)
+        runBlocking {
+            recentLogs = store.logsFlow.first()
+            restoreDailyTriggerCounts(
+                today = Instant.now().atZone(ZoneId.systemDefault()).toLocalDate(),
+                snapshot = store.triggerStateFlow.first(),
+            )
+        }
         scope.launch {
             store.rulesFlow.collectLatest { latestRules ->
                 rules = latestRules
+            }
+        }
+        scope.launch {
+            store.logsFlow.collectLatest { latestLogs ->
+                recentLogs = latestLogs
             }
         }
     }
@@ -86,9 +107,15 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             return
         }
 
+        val triggerCountToday = nextTriggerCount(rule.id, now)
         lastTriggeredAt[rule.id] = now
         val appLabel = resolveAppLabel(packageName)
-        overlayController.show(rule, appLabel)
+        overlayController.show(
+            rule = rule,
+            appLabel = appLabel,
+            effectiveDelaySeconds = progressiveDelaySeconds(rule.delaySeconds, triggerCountToday),
+            triggerCountToday = triggerCountToday,
+        )
     }
 
     private fun handleOverlayDecision(decision: Decision, intentionCategory: String, intention: String) {
@@ -147,6 +174,37 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
             packageManager.getApplicationLabel(applicationInfo).toString()
         }.getOrDefault(packageName)
+    }
+
+    private fun nextTriggerCount(ruleId: String, now: Instant): Int {
+        val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+        if (dailyTriggerDate != today) {
+            restoreDailyTriggerCounts(today, TriggerStateSnapshot())
+        }
+        val nextCount = (dailyTriggerCounts[ruleId] ?: 0) + 1
+        dailyTriggerCounts[ruleId] = nextCount
+        runBlocking {
+            store.saveTriggerState(
+                TriggerStateSnapshot(
+                    date = today.toString(),
+                    counts = dailyTriggerCounts.toMap(),
+                ),
+            )
+        }
+        return nextCount
+    }
+
+    private fun restoreDailyTriggerCounts(today: LocalDate, snapshot: TriggerStateSnapshot) {
+        dailyTriggerDate = today
+        dailyTriggerCounts.clear()
+        val restored = if (snapshot.date == today.toString()) {
+            snapshot.counts
+        } else {
+            buildDailyTriggerCounts(recentLogs, today, ZoneId.systemDefault())
+        }
+        restored.forEach { (ruleId, count) ->
+            dailyTriggerCounts[ruleId] = count
+        }
     }
 
     companion object {
@@ -214,4 +272,19 @@ internal fun buildCompletedSessionLogEntry(
         usageEndedAt = endedAt.toString(),
         durationSeconds = durationSeconds,
     )
+}
+
+internal fun buildDailyTriggerCounts(
+    logs: List<UsageLogEntry>,
+    today: LocalDate,
+    zoneId: ZoneId,
+): Map<String, Int> {
+    val counts = mutableMapOf<String, Int>()
+    logs.forEach { entry ->
+        val logDate = runCatching { Instant.parse(entry.timestamp).atZone(zoneId).toLocalDate() }.getOrNull()
+        if (logDate == today) {
+            counts[entry.ruleId] = (counts[entry.ruleId] ?: 0) + 1
+        }
+    }
+    return counts
 }

@@ -24,6 +24,15 @@ val SUPPORTED_SESSION_OUTCOMES = listOf(
     SESSION_OUTCOME_UNNECESSARY,
 )
 
+fun progressiveDelaySeconds(baseDelaySeconds: Int, triggerCountToday: Int): Int {
+    val safeBaseDelay = maxOf(baseDelaySeconds, 0)
+    if (triggerCountToday <= 1) {
+        return safeBaseDelay
+    }
+    val extraSeconds = minOf(12, maxOf(triggerCountToday - 1, 0) * 4)
+    return safeBaseDelay + extraSeconds
+}
+
 data class IntentionCategoryOption(
     val wireValue: String,
     val label: String = wireValue,

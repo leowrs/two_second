@@ -17,6 +17,14 @@ class ModelsTest {
     }
 
     @Test
+    fun progressive_delay_seconds_escalate_and_reset_by_trigger_count() {
+        assertEquals(8, progressiveDelaySeconds(baseDelaySeconds = 8, triggerCountToday = 1))
+        assertEquals(12, progressiveDelaySeconds(baseDelaySeconds = 8, triggerCountToday = 2))
+        assertEquals(16, progressiveDelaySeconds(baseDelaySeconds = 8, triggerCountToday = 3))
+        assertEquals(20, progressiveDelaySeconds(baseDelaySeconds = 8, triggerCountToday = 6))
+    }
+
+    @Test
     fun summary_counts_continue_dismiss_duration_and_rich_analytics() {
         val originalClock = ClockHolder.clock
         try {

@@ -39,7 +39,12 @@ class InterventionOverlayController(
     val isShowing: Boolean
         get() = rootView != null
 
-    fun show(rule: AppRule, appLabel: String) {
+    fun show(
+        rule: AppRule,
+        appLabel: String,
+        effectiveDelaySeconds: Int,
+        triggerCountToday: Int,
+    ) {
         dismissImmediate()
 
         val context = service
@@ -105,7 +110,7 @@ class InterventionOverlayController(
             )
         )
         card.addView(spacer(height = 12))
-        card.addView(label("目标应用：$appLabel", 13f, "#9CA3AF"))
+        card.addView(label("目标应用：$appLabel · 今日第 ${max(triggerCountToday, 1)} 次", 13f, "#9CA3AF"))
         card.addView(spacer(height = 20))
 
         val countdownLabel = label("", 22f, "#FBBF24", bold = true)
@@ -250,8 +255,8 @@ class InterventionOverlayController(
             )
         )
 
-        var countdownComplete = rule.delaySeconds <= 0
-        var remainingSeconds = max(rule.delaySeconds, 0)
+        var countdownComplete = effectiveDelaySeconds <= 0
+        var remainingSeconds = max(effectiveDelaySeconds, 0)
 
         fun currentIntention(): String = intentionInput.text?.toString()?.trim().orEmpty()
         fun currentCategory(): String = selectedCategory.trim()
@@ -325,7 +330,7 @@ class InterventionOverlayController(
         refreshCategoryButtons(categoryButtons, selectedCategory)
         refreshUi()
 
-        countdownTimer = object : CountDownTimer(max(rule.delaySeconds, 0) * 1000L, 250L) {
+        countdownTimer = object : CountDownTimer(max(effectiveDelaySeconds, 0) * 1000L, 250L) {
             override fun onTick(millisUntilFinished: Long) {
                 remainingSeconds = max(((millisUntilFinished + 999L) / 1000L).toInt(), 0)
                 refreshUi()
@@ -337,7 +342,7 @@ class InterventionOverlayController(
                 refreshUi()
             }
         }.also { timer ->
-            if (rule.delaySeconds > 0) {
+            if (effectiveDelaySeconds > 0) {
                 timer.start()
             }
         }

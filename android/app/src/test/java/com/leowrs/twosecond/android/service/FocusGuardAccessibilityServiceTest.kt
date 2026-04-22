@@ -4,11 +4,14 @@ import com.leowrs.twosecond.android.model.ActiveUsageSession
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
 import com.leowrs.twosecond.android.model.IntentionCategories
+import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 class FocusGuardAccessibilityServiceTest {
     @Test
@@ -84,5 +87,53 @@ class FocusGuardAccessibilityServiceTest {
         val entry = buildCompletedSessionLogEntry(session = session, endedAt = moment)
 
         assertEquals(1, entry.durationSeconds)
+    }
+
+    @Test
+    fun build_daily_trigger_counts_restores_today_counts_per_rule() {
+        val counts = buildDailyTriggerCounts(
+            logs = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-22T01:00:00Z",
+                    ruleId = "rule-1",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-22T02:00:00Z",
+                    ruleId = "rule-1",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = Decision.CONTINUE.wireValue,
+                    dismissedToHome = false,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-22T03:00:00Z",
+                    ruleId = "rule-2",
+                    ruleName = "知乎",
+                    packageName = "com.zhihu.android",
+                    appLabel = "知乎",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T23:00:00Z",
+                    ruleId = "rule-1",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+            ),
+            today = LocalDate.of(2026, 4, 22),
+            zoneId = ZoneOffset.UTC,
+        )
+
+        assertEquals(mapOf("rule-1" to 2, "rule-2" to 1), counts)
     }
 }

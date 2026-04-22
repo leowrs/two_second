@@ -167,9 +167,9 @@ class InterventionOverlay(tk.Toplevel):
         super().__init__(master)
         self._request = request
         self._response: InterventionResponse | None = None
-        self._deadline_ms = max(0, request.rule.delay_seconds) * 1000
+        self._deadline_ms = max(0, request.effective_delay_seconds) * 1000
         self._remaining_ms = self._deadline_ms
-        self._countdown_complete = request.rule.delay_seconds <= 0
+        self._countdown_complete = request.effective_delay_seconds <= 0
         self._auto_intention = os.environ.get("TWO_SECOND_AUTO_INTENTION", "").strip()
         auto_category = os.environ.get("TWO_SECOND_AUTO_CATEGORY", "").strip()
         self._auto_category = auto_category if _is_supported_category(auto_category) else ""
@@ -222,7 +222,7 @@ class InterventionOverlay(tk.Toplevel):
 
         app_line = tk.Label(
             card,
-            text=f"目标应用：{request.process.display_name}",
+            text=f"目标应用：{request.process.display_name} · 今日第 {max(1, request.trigger_count_today)} 次",
             fg="#9ca3af",
             bg="#111827",
             font=("Segoe UI", 11),
@@ -878,6 +878,8 @@ class TwoSecondApp:
             rule=rule,
             process=ProcessInfo(pid=0, name=rule.process_name or "示例应用.exe", exe_path=rule.process_path),
             triggered_at=datetime.now(),
+            effective_delay_seconds=rule.delay_seconds,
+            trigger_count_today=1,
         )
         response = TkInterventionGate(self.root).present(request)
         self.status_var.set(

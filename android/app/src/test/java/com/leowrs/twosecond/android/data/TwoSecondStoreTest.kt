@@ -90,4 +90,19 @@ class TwoSecondStoreTest {
         )
         assertEquals(SESSION_OUTCOME_COMPLETED, parseLogs(encoded).single().sessionOutcome)
     }
+
+    @Test
+    fun encode_trigger_state_round_trips_counts() {
+        val encoded = encodeTriggerState(
+            TriggerStateSnapshot(
+                date = "2026-04-22",
+                counts = mapOf("rule-1" to 2, "rule-2" to 1),
+            ),
+        )
+
+        val parsed = parseTriggerState(encoded)
+
+        assertEquals("2026-04-22", parsed.date)
+        assertEquals(mapOf("rule-1" to 2, "rule-2" to 1), parsed.counts)
+    }
 }

@@ -34,7 +34,13 @@ private val Context.twoSecondDataStore: DataStore<Preferences> by preferencesDat
 
 private val RULES_JSON_KEY = stringPreferencesKey("rules_json")
 private val LOGS_JSON_KEY = stringPreferencesKey("logs_json")
+private val TRIGGER_STATE_JSON_KEY = stringPreferencesKey("trigger_state_json")
 private val storeJson = Json { ignoreUnknownKeys = true }
+
+data class TriggerStateSnapshot(
+    val date: String = "",
+    val counts: Map<String, Int> = emptyMap(),
+)
 
 class TwoSecondStore private constructor(
     private val context: Context,
@@ -45,6 +51,10 @@ class TwoSecondStore private constructor(
 
     val logsFlow: Flow<List<UsageLogEntry>> = context.twoSecondDataStore.data.map { preferences ->
         parseLogs(preferences[LOGS_JSON_KEY])
+    }
+
+    val triggerStateFlow: Flow<TriggerStateSnapshot> = context.twoSecondDataStore.data.map { preferences ->
+        parseTriggerState(preferences[TRIGGER_STATE_JSON_KEY])
     }
 
     suspend fun upsertRule(rule: AppRule) {
@@ -86,6 +96,12 @@ class TwoSecondStore private constructor(
     suspend fun clearLogs() {
         context.twoSecondDataStore.edit { preferences ->
             preferences[LOGS_JSON_KEY] = encodeLogs(emptyList())
+        }
+    }
+
+    suspend fun saveTriggerState(snapshot: TriggerStateSnapshot) {
+        context.twoSecondDataStore.edit { preferences ->
+            preferences[TRIGGER_STATE_JSON_KEY] = encodeTriggerState(snapshot)
         }
     }
 
@@ -204,6 +220,34 @@ internal fun encodeLogs(logs: List<UsageLogEntry>): String {
                 }
             )
         }
+    }.toString()
+}
+
+internal fun parseTriggerState(raw: String?): TriggerStateSnapshot {
+    if (raw.isNullOrBlank()) {
+        return TriggerStateSnapshot()
+    }
+    return runCatching {
+        val jsonObject = storeJson.parseToJsonElement(raw).jsonObject
+        val countsObject = jsonObject["counts"]?.jsonObject.orEmpty()
+        TriggerStateSnapshot(
+            date = jsonObject.stringOrEmpty("date"),
+            counts = countsObject.mapValues { (_, value) -> value.jsonPrimitive.intOrNull ?: 0 },
+        )
+    }.getOrDefault(TriggerStateSnapshot())
+}
+
+internal fun encodeTriggerState(snapshot: TriggerStateSnapshot): String {
+    return buildJsonObject {
+        put("date", JsonPrimitive(snapshot.date))
+        put(
+            "counts",
+            buildJsonObject {
+                snapshot.counts.forEach { (ruleId, count) ->
+                    put(ruleId, JsonPrimitive(count))
+                }
+            },
+        )
     }.toString()
 }
 

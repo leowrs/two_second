@@ -122,6 +122,8 @@ class InterventionRequest:
     rule: Rule
     process: ProcessInfo
     triggered_at: datetime
+    effective_delay_seconds: int = 0
+    trigger_count_today: int = 1
 
 
 @dataclass(slots=True)

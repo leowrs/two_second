@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Protocol
 
 from .activity_log import ActivityLogStore
@@ -45,7 +47,11 @@ class InterventionEngine:
         self._ignored_process_ids = ignored_process_ids or set()
         self._rules: list[Rule] = []
         self._last_triggered: dict[str, datetime] = {}
+        self._trigger_state_path = self._log_store.path.with_name("trigger_state.json")
+        self._daily_trigger_date = datetime.now().date()
+        self._daily_trigger_counts: dict[str, int] = {}
         self._active_session: ActiveUsageSession | None = None
+        self._restore_daily_trigger_counts(self._daily_trigger_date)
 
     @property
     def active_session(self) -> ActiveUsageSession | None:
@@ -94,10 +100,16 @@ class InterventionEngine:
                 )
                 return entries
 
+            trigger_count_today = self._next_trigger_count(matched_rule.id, now)
             request = InterventionRequest(
                 rule=matched_rule,
                 process=event.process,
                 triggered_at=now,
+                effective_delay_seconds=_progressive_delay_seconds(
+                    matched_rule.delay_seconds,
+                    trigger_count_today,
+                ),
+                trigger_count_today=trigger_count_today,
             )
             self._last_triggered[matched_rule.id] = now
             self._diagnostics and self._diagnostics.log(
@@ -105,6 +117,8 @@ class InterventionEngine:
                 rule_id=matched_rule.id,
                 rule_name=matched_rule.name,
                 pid=event.process.pid,
+                effective_delay_seconds=request.effective_delay_seconds,
+                trigger_count_today=trigger_count_today,
             )
             response = self._gate.present(request)
             responded_at = datetime.now()
@@ -228,3 +242,78 @@ class InterventionEngine:
         if last is None:
             return True
         return now >= last + timedelta(seconds=rule.cooldown_seconds)
+
+    def _next_trigger_count(self, rule_id: str, now: datetime) -> int:
+        if self._daily_trigger_date != now.date():
+            self._restore_daily_trigger_counts(now.date())
+        next_count = self._daily_trigger_counts.get(rule_id, 0) + 1
+        self._daily_trigger_counts[rule_id] = next_count
+        self._persist_daily_trigger_counts()
+        return next_count
+
+    def _restore_daily_trigger_counts(self, target_date: date) -> None:
+        self._daily_trigger_date = target_date
+        persisted = self._load_persisted_daily_trigger_counts(target_date)
+        if persisted is not None:
+            self._daily_trigger_counts = persisted
+            return
+        self._daily_trigger_counts = {}
+        for entry in self._log_store.read_recent(limit=10_000):
+            if _entry_local_date(entry.timestamp) != target_date:
+                continue
+            self._daily_trigger_counts[entry.rule_id] = (
+                self._daily_trigger_counts.get(entry.rule_id, 0) + 1
+            )
+        self._persist_daily_trigger_counts()
+
+    def _load_persisted_daily_trigger_counts(self, target_date: date) -> dict[str, int] | None:
+        if not self._trigger_state_path.exists():
+            return None
+        try:
+            payload = json.loads(self._trigger_state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return None
+        if str(payload.get("date", "")).strip() != target_date.isoformat():
+            return None
+        raw_counts = payload.get("counts")
+        if not isinstance(raw_counts, dict):
+            return None
+        counts: dict[str, int] = {}
+        for rule_id, count in raw_counts.items():
+            try:
+                counts[str(rule_id)] = int(count)
+            except (TypeError, ValueError):
+                continue
+        return counts
+
+    def _persist_daily_trigger_counts(self) -> None:
+        payload = {
+            "date": self._daily_trigger_date.isoformat(),
+            "counts": self._daily_trigger_counts,
+        }
+        self._trigger_state_path.parent.mkdir(parents=True, exist_ok=True)
+        self._trigger_state_path.write_text(
+            json.dumps(payload, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+
+def _progressive_delay_seconds(base_delay_seconds: int, trigger_count_today: int) -> int:
+    safe_base_delay = max(0, base_delay_seconds)
+    if trigger_count_today <= 1:
+        return safe_base_delay
+    extra_seconds = min(12, max(0, trigger_count_today - 1) * 4)
+    return safe_base_delay + extra_seconds
+
+
+def _entry_local_date(timestamp: str) -> date | None:
+    value = timestamp.strip()
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed.date()
