@@ -12,6 +12,37 @@ const val DEFAULT_CONTINUE_LABEL = "继续使用"
 const val DEFAULT_DISMISS_LABEL = "先不用"
 const val DEFAULT_DELAY_SECONDS = 8
 const val DEFAULT_COOLDOWN_SECONDS = 45
+const val UNCATEGORIZED_INTENTION_LABEL = "未分类"
+
+data class IntentionCategoryOption(
+    val wireValue: String,
+    val label: String = wireValue,
+)
+
+object IntentionCategories {
+    val ReplyMessages = IntentionCategoryOption("回复消息")
+    val HandleWork = IntentionCategoryOption("处理工作")
+    val Research = IntentionCategoryOption("查资料")
+    val CheckNotifications = IntentionCategoryOption("看通知")
+    val CasualBrowsing = IntentionCategoryOption("随便看看")
+    val BoredProcrastinating = IntentionCategoryOption("无聊/拖延")
+
+    val supported: List<IntentionCategoryOption> = listOf(
+        ReplyMessages,
+        HandleWork,
+        Research,
+        CheckNotifications,
+        CasualBrowsing,
+        BoredProcrastinating,
+    )
+
+    private val labelsByWireValue = supported.associate { it.wireValue to it.label }
+    val impulseOpenCategories: Set<String> = setOf(CasualBrowsing.wireValue, BoredProcrastinating.wireValue)
+
+    fun displayLabelFor(wireValue: String): String {
+        return labelsByWireValue[wireValue]?.takeIf { it.isNotBlank() } ?: UNCATEGORIZED_INTENTION_LABEL
+    }
+}
 
 enum class Decision(val wireValue: String) {
     CONTINUE("continue"),
@@ -54,6 +85,7 @@ data class UsageLogEntry(
     val decision: String,
     val dismissedToHome: Boolean,
     val intention: String = "",
+    val intentionCategory: String = "",
     val usageStartedAt: String = "",
     val usageEndedAt: String = "",
     val durationSeconds: Int = 0,
@@ -66,6 +98,7 @@ data class ActiveUsageSession(
     val triggeredAt: Instant,
     val startedAt: Instant,
     val intention: String,
+    val intentionCategory: String = "",
 )
 
 data class InstalledApp(
@@ -78,6 +111,14 @@ data class AppSummary(
     val continueCount: Int = 0,
     val dismissCount: Int = 0,
     val trackedSeconds: Int = 0,
+    val topCategories: List<SummaryCount> = emptyList(),
+    val topTargets: List<SummaryCount> = emptyList(),
+    val impulseOpenCount: Int = 0,
+)
+
+data class SummaryCount(
+    val label: String,
+    val count: Int,
 )
 
 data class MainUiState(
@@ -94,7 +135,28 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
         continueCount = count { it.decision == Decision.CONTINUE.wireValue },
         dismissCount = count { it.decision == Decision.DISMISS.wireValue },
         trackedSeconds = sumOf { it.durationSeconds },
+        topCategories = summarizeCounts(limit = 3) { IntentionCategories.displayLabelFor(it.intentionCategory) },
+        topTargets = summarizeCounts(limit = 3) { entry ->
+            entry.appLabel.ifBlank {
+                entry.ruleName.ifBlank {
+                    entry.packageName
+                }
+            }
+        },
+        impulseOpenCount = count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
     )
+}
+
+private inline fun <T> List<T>.summarizeCounts(
+    limit: Int,
+    crossinline labelSelector: (T) -> String,
+): List<SummaryCount> {
+    return groupingBy { labelSelector(it).ifBlank { UNCATEGORIZED_INTENTION_LABEL } }
+        .eachCount()
+        .entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .take(limit)
+        .map { SummaryCount(label = it.key, count = it.value) }
 }
 
 fun formatPrompt(template: String, appLabel: String, packageName: String): String {

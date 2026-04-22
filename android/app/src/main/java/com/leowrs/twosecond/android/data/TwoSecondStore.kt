@@ -142,7 +142,7 @@ private fun encodeRules(rules: List<AppRule>): String {
     return array.toString()
 }
 
-private fun parseLogs(raw: String?): List<UsageLogEntry> {
+internal fun parseLogs(raw: String?): List<UsageLogEntry> {
     if (raw.isNullOrBlank()) {
         return emptyList()
     }
@@ -161,6 +161,7 @@ private fun parseLogs(raw: String?): List<UsageLogEntry> {
                         decision = item.optString("decision"),
                         dismissedToHome = item.optBoolean("dismissedToHome", false),
                         intention = item.optString("intention"),
+                        intentionCategory = item.optString("intentionCategory"),
                         usageStartedAt = item.optString("usageStartedAt"),
                         usageEndedAt = item.optString("usageEndedAt"),
                         durationSeconds = item.optInt("durationSeconds"),
@@ -171,7 +172,7 @@ private fun parseLogs(raw: String?): List<UsageLogEntry> {
     }.getOrDefault(emptyList())
 }
 
-private fun encodeLogs(logs: List<UsageLogEntry>): String {
+internal fun encodeLogs(logs: List<UsageLogEntry>): String {
     val array = JSONArray()
     logs.forEach { log ->
         array.put(
@@ -184,6 +185,7 @@ private fun encodeLogs(logs: List<UsageLogEntry>): String {
                 put("decision", log.decision)
                 put("dismissedToHome", log.dismissedToHome)
                 put("intention", log.intention)
+                put("intentionCategory", log.intentionCategory)
                 put("usageStartedAt", log.usageStartedAt)
                 put("usageEndedAt", log.usageEndedAt)
                 put("durationSeconds", log.durationSeconds)

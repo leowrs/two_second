@@ -1,0 +1,88 @@
+package com.leowrs.twosecond.android.data
+
+import com.leowrs.twosecond.android.model.IntentionCategories
+import com.leowrs.twosecond.android.model.UsageLogEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TwoSecondStoreTest {
+    @Test
+    fun parse_logs_keeps_backward_compatibility_when_category_is_missing() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T12:00:00Z",
+                "ruleId":"rule-1",
+                "ruleName":"飞书",
+                "packageName":"com.ss.android.lark",
+                "appLabel":"飞书",
+                "decision":"continue",
+                "dismissedToHome":false,
+                "intention":"回复客户消息",
+                "usageStartedAt":"2026-04-21T12:00:00Z",
+                "usageEndedAt":"2026-04-21T12:02:00Z",
+                "durationSeconds":120
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(1, logs.size)
+        assertEquals("", logs.single().intentionCategory)
+    }
+
+    @Test
+    fun parse_logs_reads_intention_category_from_new_rows() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T13:00:00Z",
+                "ruleId":"rule-2",
+                "ruleName":"知乎",
+                "packageName":"com.zhihu.android",
+                "appLabel":"知乎",
+                "decision":"dismiss",
+                "dismissedToHome":true,
+                "intention":"先不看",
+                "intentionCategory":"随便看看",
+                "usageStartedAt":"",
+                "usageEndedAt":"",
+                "durationSeconds":0
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(1, logs.size)
+        assertEquals(IntentionCategories.CasualBrowsing.wireValue, logs.single().intentionCategory)
+    }
+
+    @Test
+    fun encode_logs_persists_intention_category() {
+        val encoded = encodeLogs(
+            listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T14:00:00Z",
+                    ruleId = "rule-3",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = "continue",
+                    dismissedToHome = false,
+                    intention = "回复一条消息",
+                    intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+                    durationSeconds = 45,
+                ),
+            ),
+        )
+
+        assertTrue(encoded.contains("\"intentionCategory\":\"回复消息\""))
+        assertEquals(
+            IntentionCategories.ReplyMessages.wireValue,
+            parseLogs(encoded).single().intentionCategory,
+        )
+    }
+}
