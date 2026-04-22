@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.AppSummary
 import com.leowrs.twosecond.android.model.InstalledApp
+import com.leowrs.twosecond.android.model.IntentionCategories
 import com.leowrs.twosecond.android.model.MainUiState
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import com.leowrs.twosecond.android.model.formatDuration
@@ -123,7 +124,7 @@ fun MainScreen(
             item {
                 SectionTitle(
                     title = "规则",
-                    subtitle = "选择你想拦截的 Android 应用。继续前必须填写意图；放弃时会返回桌面。",
+                    subtitle = "选择你想拦截的 Android 应用。继续前必须先选分类，再写清楚当前意图；放弃时会返回桌面。",
                 )
             }
 
@@ -148,7 +149,7 @@ fun MainScreen(
             item {
                 SectionTitle(
                     title = "最近活动",
-                    subtitle = "继续会记录前台停留时长，放弃会记录你当时写下的意图。",
+                    subtitle = "继续会记录分类、意图和前台停留时长，放弃也会留下当时的分类与意图。",
                     trailing = {
                         TextButton(onClick = onClearLogs, enabled = uiState.logs.isNotEmpty()) {
                             Text("清空日志")
@@ -253,7 +254,18 @@ private fun SummaryCard(summary: AppSummary) {
                 SummaryChip("继续 ${summary.continueCount}")
                 SummaryChip("放弃 ${summary.dismissCount}")
                 SummaryChip("记录 ${formatDuration(summary.trackedSeconds)}")
+                SummaryChip("冲动打开 ${summary.impulseOpenCount}")
             }
+            SummaryListSection(
+                title = "高频分类",
+                emptyText = "还没有足够数据",
+                items = summary.topCategories.map { "${it.label} · ${it.count} 次" },
+            )
+            SummaryListSection(
+                title = "高频目标应用",
+                emptyText = "还没有足够数据",
+                items = summary.topTargets.map { "${it.label} · ${it.count} 次" },
+            )
         }
     }
 }
@@ -264,6 +276,32 @@ private fun SummaryChip(text: String) {
         onClick = {},
         label = { Text(text) },
     )
+}
+
+@Composable
+private fun SummaryListSection(
+    title: String,
+    emptyText: String,
+    items: List<String>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        if (items.isEmpty()) {
+            Text(
+                emptyText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            items.forEach { item ->
+                Text(
+                    "• $item",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -405,6 +443,11 @@ private fun LogCard(entry: UsageLogEntry) {
                 Text(if (entry.decision == "continue") "继续" else "放弃")
             }
 
+            Text(
+                "分类：${IntentionCategories.displayLabelFor(entry.intentionCategory)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (entry.intention.isNotBlank()) {
                 Text("意图：${entry.intention}")
             }

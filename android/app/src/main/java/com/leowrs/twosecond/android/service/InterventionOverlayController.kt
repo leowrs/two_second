@@ -20,12 +20,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
+import com.leowrs.twosecond.android.model.IntentionCategories
 import com.leowrs.twosecond.android.model.formatPrompt
 import kotlin.math.max
 
 class InterventionOverlayController(
     private val service: AccessibilityService,
-    private val onDecision: (Decision, String) -> Unit,
+    private val onDecision: (Decision, String, String) -> Unit,
 ) {
     private val windowManager: WindowManager =
         service.getSystemService(WindowManager::class.java)
@@ -108,6 +109,56 @@ class InterventionOverlayController(
         val countdownLabel = label("", 22f, "#FBBF24", bold = true)
         card.addView(countdownLabel)
         card.addView(spacer(height = 16))
+        card.addView(label("这次属于哪一类？", 14f, "#E5E7EB", bold = true))
+        card.addView(spacer(height = 6))
+        card.addView(label("先选一个分类，再写一句更具体的目标。", 12f, "#94A3B8"))
+        card.addView(spacer(height = 12))
+
+        val categoryButtons = mutableListOf<Button>()
+        var selectedCategory = ""
+        var refreshUi: () -> Unit = {}
+        val categoryRows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        IntentionCategories.supported.chunked(3).forEachIndexed { rowIndex, categories ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            categories.forEachIndexed { index, category ->
+                val button = Button(context).apply {
+                    text = category.label
+                    isAllCaps = false
+                    setOnClickListener {
+                        selectedCategory = category.wireValue
+                        refreshCategoryButtons(categoryButtons, selectedCategory)
+                        refreshUi()
+                    }
+                }
+                categoryButtons += button
+                row.addView(
+                    button,
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index < categories.lastIndex) {
+                            rightMargin = dp(8)
+                        }
+                    },
+                )
+            }
+            categoryRows.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (rowIndex > 0) {
+                        topMargin = dp(8)
+                    }
+                },
+            )
+        }
+        card.addView(categoryRows)
+        card.addView(spacer(height = 16))
+
         card.addView(label("你现在打开这个应用，具体要完成什么？", 14f, "#E5E7EB", bold = true))
         card.addView(spacer(height = 6))
         card.addView(label("例如：回一条消息、查一条通知、发一个文件。", 12f, "#94A3B8"))
@@ -201,17 +252,19 @@ class InterventionOverlayController(
         var remainingSeconds = max(rule.delaySeconds, 0)
 
         fun currentIntention(): String = intentionInput.text?.toString()?.trim().orEmpty()
+        fun currentCategory(): String = selectedCategory.trim()
 
-        fun refreshUi() {
+        refreshUi = {
             countdownLabel.text = if (remainingSeconds > 0) {
                 "${remainingSeconds} 秒后可继续"
             } else {
                 "现在可以继续"
             }
 
-            val ready = countdownComplete && currentIntention().isNotBlank()
+            val ready = countdownComplete && currentCategory().isNotBlank() && currentIntention().isNotBlank()
             continueButton.isEnabled = ready
             hintLabel.text = when {
+                currentCategory().isBlank() -> "继续前先选一个分类。"
                 currentIntention().isBlank() -> "继续前先写清楚当前要做的事。"
                 !countdownComplete -> "再等 ${remainingSeconds} 秒，然后带着这个目标继续。"
                 else -> "可以继续了。继续后会开始记录这次前台使用时长。"
@@ -230,18 +283,24 @@ class InterventionOverlayController(
 
         dismissButton.setOnClickListener {
             val intention = currentIntention()
+            val category = currentCategory()
             dismissImmediate()
-            onDecision(Decision.DISMISS, intention)
+            onDecision(Decision.DISMISS, category, intention)
         }
 
         continueButton.setOnClickListener {
+            val category = currentCategory()
             val intention = currentIntention()
+            if (category.isBlank()) {
+                hintLabel.text = "继续前需要先选一个分类。"
+                return@setOnClickListener
+            }
             if (intention.isBlank()) {
                 hintLabel.text = "继续前需要先说明你要做什么。"
                 return@setOnClickListener
             }
             dismissImmediate()
-            onDecision(Decision.CONTINUE, intention)
+            onDecision(Decision.CONTINUE, category, intention)
         }
 
         val layoutParams = WindowManager.LayoutParams(
@@ -261,6 +320,7 @@ class InterventionOverlayController(
 
         windowManager.addView(root, layoutParams)
         rootView = root
+        refreshCategoryButtons(categoryButtons, selectedCategory)
         refreshUi()
 
         countdownTimer = object : CountDownTimer(max(rule.delaySeconds, 0) * 1000L, 250L) {
@@ -310,6 +370,18 @@ class InterventionOverlayController(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 height,
             )
+        }
+    }
+
+    private fun refreshCategoryButtons(buttons: List<Button>, selectedCategory: String) {
+        buttons.forEach { button ->
+            val isSelected = button.text.toString() == selectedCategory
+            button.setBackgroundColor(
+                Color.parseColor(
+                    if (isSelected) "#2563EB" else "#1F2937",
+                ),
+            )
+            button.setTextColor(Color.WHITE)
         }
     }
 }

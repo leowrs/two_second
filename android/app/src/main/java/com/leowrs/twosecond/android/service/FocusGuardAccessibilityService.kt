@@ -81,7 +81,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun handleOverlayDecision(decision: Decision, intention: String) {
+    private fun handleOverlayDecision(decision: Decision, intentionCategory: String, intention: String) {
         val packageName = currentForegroundPackage ?: return
         val rule = rules.firstOrNull { it.matches(packageName) } ?: return
         val appLabel = resolveAppLabel(packageName)
@@ -95,23 +95,13 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 triggeredAt = triggeredAt,
                 startedAt = triggeredAt,
                 intention = intention,
+                intentionCategory = intentionCategory,
             )
             return
         }
 
         scope.launch {
-            store.appendLog(
-                UsageLogEntry(
-                    timestamp = triggeredAt.toString(),
-                    ruleId = rule.id,
-                    ruleName = rule.name,
-                    packageName = packageName,
-                    appLabel = appLabel,
-                    decision = Decision.DISMISS.wireValue,
-                    dismissedToHome = rule.dismissToHome,
-                    intention = intention,
-                ),
-            )
+            store.appendLog(buildDismissLogEntry(rule, packageName, appLabel, triggeredAt, intentionCategory, intention))
         }
 
         if (rule.dismissToHome) {
@@ -128,21 +118,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
         scope.launch {
-            store.appendLog(
-                UsageLogEntry(
-                    timestamp = session.triggeredAt.toString(),
-                    ruleId = session.rule.id,
-                    ruleName = session.rule.name,
-                    packageName = session.packageName,
-                    appLabel = session.appLabel,
-                    decision = Decision.CONTINUE.wireValue,
-                    dismissedToHome = false,
-                    intention = session.intention,
-                    usageStartedAt = session.startedAt.toString(),
-                    usageEndedAt = now.toString(),
-                    durationSeconds = durationSeconds,
-                ),
-            )
+            store.appendLog(buildCompletedSessionLogEntry(session, now, durationSeconds))
         }
     }
 
@@ -174,4 +150,46 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             }
         }
     }
+}
+
+internal fun buildDismissLogEntry(
+    rule: AppRule,
+    packageName: String,
+    appLabel: String,
+    triggeredAt: Instant,
+    intentionCategory: String,
+    intention: String,
+): UsageLogEntry {
+    return UsageLogEntry(
+        timestamp = triggeredAt.toString(),
+        ruleId = rule.id,
+        ruleName = rule.name,
+        packageName = packageName,
+        appLabel = appLabel,
+        decision = Decision.DISMISS.wireValue,
+        dismissedToHome = rule.dismissToHome,
+        intention = intention,
+        intentionCategory = intentionCategory,
+    )
+}
+
+internal fun buildCompletedSessionLogEntry(
+    session: ActiveUsageSession,
+    endedAt: Instant,
+    durationSeconds: Int = maxOf(1L, Duration.between(session.startedAt, endedAt).seconds).toInt(),
+): UsageLogEntry {
+    return UsageLogEntry(
+        timestamp = session.triggeredAt.toString(),
+        ruleId = session.rule.id,
+        ruleName = session.rule.name,
+        packageName = session.packageName,
+        appLabel = session.appLabel,
+        decision = Decision.CONTINUE.wireValue,
+        dismissedToHome = false,
+        intention = session.intention,
+        intentionCategory = session.intentionCategory,
+        usageStartedAt = session.startedAt.toString(),
+        usageEndedAt = endedAt.toString(),
+        durationSeconds = durationSeconds,
+    )
 }

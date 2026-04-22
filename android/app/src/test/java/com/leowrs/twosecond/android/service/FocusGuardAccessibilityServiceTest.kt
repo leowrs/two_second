@@ -1,0 +1,86 @@
+package com.leowrs.twosecond.android.service
+
+import com.leowrs.twosecond.android.model.ActiveUsageSession
+import com.leowrs.twosecond.android.model.AppRule
+import com.leowrs.twosecond.android.model.Decision
+import com.leowrs.twosecond.android.model.IntentionCategories
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+class FocusGuardAccessibilityServiceTest {
+    @Test
+    fun build_dismiss_log_entry_keeps_category_and_free_text() {
+        val rule = AppRule(
+            id = "rule-1",
+            name = "微信",
+            packageName = "com.tencent.mm",
+            dismissToHome = true,
+        )
+        val entry = buildDismissLogEntry(
+            rule = rule,
+            packageName = rule.packageName,
+            appLabel = "微信",
+            triggeredAt = Instant.parse("2026-04-22T01:00:00Z"),
+            intentionCategory = IntentionCategories.CheckNotifications.wireValue,
+            intention = "看完老板发来的通知就退出",
+        )
+
+        assertEquals(Decision.DISMISS.wireValue, entry.decision)
+        assertEquals(IntentionCategories.CheckNotifications.wireValue, entry.intentionCategory)
+        assertEquals("看完老板发来的通知就退出", entry.intention)
+        assertTrue(entry.dismissedToHome)
+    }
+
+    @Test
+    fun build_completed_session_log_entry_keeps_category_text_and_duration() {
+        val session = ActiveUsageSession(
+            rule = AppRule(
+                id = "rule-2",
+                name = "飞书",
+                packageName = "com.ss.android.lark",
+            ),
+            packageName = "com.ss.android.lark",
+            appLabel = "飞书",
+            triggeredAt = Instant.parse("2026-04-22T02:00:00Z"),
+            startedAt = Instant.parse("2026-04-22T02:00:05Z"),
+            intention = "回复项目群里的发布确认",
+            intentionCategory = IntentionCategories.ReplyMessages.wireValue,
+        )
+
+        val entry = buildCompletedSessionLogEntry(
+            session = session,
+            endedAt = Instant.parse("2026-04-22T02:01:20Z"),
+        )
+
+        assertEquals(Decision.CONTINUE.wireValue, entry.decision)
+        assertEquals(IntentionCategories.ReplyMessages.wireValue, entry.intentionCategory)
+        assertEquals("回复项目群里的发布确认", entry.intention)
+        assertEquals(75, entry.durationSeconds)
+        assertFalse(entry.dismissedToHome)
+    }
+
+    @Test
+    fun build_completed_session_log_entry_clamps_duration_to_at_least_one_second() {
+        val moment = Instant.parse("2026-04-22T03:00:00Z")
+        val session = ActiveUsageSession(
+            rule = AppRule(
+                id = "rule-3",
+                name = "知乎",
+                packageName = "com.zhihu.android",
+            ),
+            packageName = "com.zhihu.android",
+            appLabel = "知乎",
+            triggeredAt = moment,
+            startedAt = moment,
+            intention = "查一个 API 文档示例",
+            intentionCategory = IntentionCategories.Research.wireValue,
+        )
+
+        val entry = buildCompletedSessionLogEntry(session = session, endedAt = moment)
+
+        assertEquals(1, entry.durationSeconds)
+    }
+}
