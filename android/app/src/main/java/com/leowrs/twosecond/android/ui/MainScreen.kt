@@ -246,6 +246,26 @@ private fun SummaryCard(summary: AppSummary) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("摘要", fontWeight = FontWeight.Bold)
+            Text(
+                "今日",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SummaryChip("拦截 ${summary.todayTotal}")
+                SummaryChip("继续 ${summary.todayContinueCount}")
+                SummaryChip("放弃 ${summary.todayDismissCount}")
+                SummaryChip("记录 ${formatDuration(summary.todayTrackedSeconds)}")
+                SummaryChip("冲动打开 ${summary.todayImpulseOpenCount}")
+            }
+            Text(
+                "累计",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

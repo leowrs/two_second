@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from two_second.activity_log import ActivityLogStore
 from two_second.models import LogEntry
@@ -126,13 +128,21 @@ class ActivityLogStoreTests(unittest.TestCase):
             for entry in entries:
                 store.append(entry)
 
-            summary = store.summarize()
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 21, 20, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                summary = store.summarize()
 
             self.assertEqual(summary["total"], 5)
             self.assertEqual(summary["continue"], 3)
             self.assertEqual(summary["dismiss"], 2)
             self.assertEqual(summary["tracked_seconds"], 135)
             self.assertEqual(summary["impulse_opens"], 2)
+            self.assertEqual(summary["today_total"], 5)
+            self.assertEqual(summary["today_continue"], 3)
+            self.assertEqual(summary["today_dismiss"], 2)
+            self.assertEqual(summary["today_tracked_seconds"], 135)
+            self.assertEqual(summary["today_impulse_opens"], 2)
             self.assertEqual(
                 summary["top_categories"],
                 [
@@ -167,10 +177,92 @@ class ActivityLogStoreTests(unittest.TestCase):
                 )
             )
 
-            summary = store.summarize()
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 21, 20, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                summary = store.summarize()
 
             self.assertEqual(summary["top_categories"], [{"category": "未分类", "count": 1}])
             self.assertEqual(summary["impulse_opens"], 0)
+            self.assertEqual(summary["today_total"], 1)
+            self.assertEqual(summary["today_tracked_seconds"], 0)
+
+    def test_summarize_filters_today_metrics_by_local_date(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-20T23:50:00",
+                    rule_id="rule-1",
+                    rule_name="微信",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=1,
+                    decision="continue",
+                    terminated=False,
+                    intention_category="回复消息",
+                    duration_seconds=60,
+                )
+            )
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T09:00:00",
+                    rule_id="rule-2",
+                    rule_name="小红书",
+                    process_name="XHS.exe",
+                    process_path="C:/XHS.exe",
+                    pid=2,
+                    decision="dismiss",
+                    terminated=True,
+                    intention_category="无聊/拖延",
+                )
+            )
+
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 21, 20, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                summary = store.summarize()
+
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(summary["today_total"], 1)
+            self.assertEqual(summary["today_continue"], 0)
+            self.assertEqual(summary["today_dismiss"], 1)
+            self.assertEqual(summary["today_tracked_seconds"], 0)
+            self.assertEqual(summary["today_impulse_opens"], 1)
+
+    def test_summarize_splits_cross_midnight_continue_session_into_today_bucket(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T23:59:50",
+                    rule_id="rule-1",
+                    rule_name="小红书",
+                    process_name="XHS.exe",
+                    process_path="C:/XHS.exe",
+                    pid=1,
+                    decision="continue",
+                    terminated=False,
+                    intention_category="无聊/拖延",
+                    usage_started_at="2026-04-21T23:59:55",
+                    usage_ended_at="2026-04-22T00:05:05",
+                    duration_seconds=310,
+                )
+            )
+
+            with patch("two_second.activity_log.datetime") as fake_datetime:
+                fake_datetime.now.return_value = datetime(2026, 4, 22, 12, 0, 0)
+                fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+                fake_datetime.combine.side_effect = datetime.combine
+                summary = store.summarize()
+
+            self.assertEqual(summary["total"], 1)
+            self.assertEqual(summary["tracked_seconds"], 310)
+            self.assertEqual(summary["today_total"], 1)
+            self.assertEqual(summary["today_continue"], 1)
+            self.assertEqual(summary["today_dismiss"], 0)
+            self.assertEqual(summary["today_tracked_seconds"], 305)
+            self.assertEqual(summary["today_impulse_opens"], 1)
 
 
 if __name__ == "__main__":

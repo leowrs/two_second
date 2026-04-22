@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,12 @@ class ActivityLogStore:
 
     def summarize(self) -> dict[str, Any]:
         entries = self.read_recent(limit=10_000)
+        today = datetime.now().date()
+        today_entries = [
+            entry for entry in entries if _entry_counts_for_date(entry, today)
+        ]
         decisions = Counter(entry.decision for entry in entries)
+        today_decisions = Counter(entry.decision for entry in today_entries)
         category_counts = Counter(
             entry.intention_category or UNCATEGORIZED_LABEL for entry in entries
         )
@@ -41,6 +47,15 @@ class ActivityLogStore:
             "continue": decisions.get("continue", 0),
             "dismiss": decisions.get("dismiss", 0),
             "tracked_seconds": sum(entry.duration_seconds for entry in entries),
+            "today_total": len(today_entries),
+            "today_continue": today_decisions.get("continue", 0),
+            "today_dismiss": today_decisions.get("dismiss", 0),
+            "today_tracked_seconds": sum(
+                _entry_tracked_seconds_for_date(entry, today) for entry in today_entries
+            ),
+            "today_impulse_opens": sum(
+                1 for entry in today_entries if entry.intention_category in IMPULSE_CATEGORIES
+            ),
             "top_categories": [
                 {"category": category, "count": count}
                 for category, count in category_counts.most_common(3)
@@ -53,3 +68,43 @@ class ActivityLogStore:
                 1 for entry in entries if entry.intention_category in IMPULSE_CATEGORIES
             ),
         }
+
+
+def _entry_counts_for_date(entry: LogEntry, target_date: date) -> bool:
+    if _entry_tracked_seconds_for_date(entry, target_date) > 0:
+        return True
+    return _local_date_from_text(entry.timestamp) == target_date
+
+
+def _entry_tracked_seconds_for_date(entry: LogEntry, target_date: date) -> int:
+    if entry.duration_seconds <= 0:
+        return 0
+    started_at = _parse_local_datetime(entry.usage_started_at)
+    ended_at = _parse_local_datetime(entry.usage_ended_at)
+    if started_at is not None and ended_at is not None and ended_at > started_at:
+        day_start = datetime.combine(target_date, time.min)
+        day_end = day_start + timedelta(days=1)
+        overlap_start = max(started_at, day_start)
+        overlap_end = min(ended_at, day_end)
+        if overlap_end > overlap_start:
+            return int((overlap_end - overlap_start).total_seconds())
+        return 0
+    return entry.duration_seconds if _local_date_from_text(entry.timestamp) == target_date else 0
+
+
+def _local_date_from_text(value: str) -> date | None:
+    parsed = _parse_local_datetime(value)
+    return parsed.date() if parsed is not None else None
+
+
+def _parse_local_datetime(value: str) -> datetime | None:
+    timestamp = value.strip()
+    if not timestamp:
+        return None
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed

@@ -1,7 +1,9 @@
 package com.leowrs.twosecond.android.model
 
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -111,6 +113,11 @@ data class AppSummary(
     val continueCount: Int = 0,
     val dismissCount: Int = 0,
     val trackedSeconds: Int = 0,
+    val todayTotal: Int = 0,
+    val todayContinueCount: Int = 0,
+    val todayDismissCount: Int = 0,
+    val todayTrackedSeconds: Int = 0,
+    val todayImpulseOpenCount: Int = 0,
     val topCategories: List<SummaryCount> = emptyList(),
     val topTargets: List<SummaryCount> = emptyList(),
     val impulseOpenCount: Int = 0,
@@ -129,12 +136,23 @@ data class MainUiState(
     val summary: AppSummary = AppSummary(),
 )
 
+internal object ClockHolder {
+    var clock: Clock = Clock.systemDefaultZone()
+}
+
 fun List<UsageLogEntry>.toSummary(): AppSummary {
+    val today = LocalDate.now(ClockHolder.clock)
+    val todayEntries = filter { it.countsForDate(today) }
     return AppSummary(
         total = size,
         continueCount = count { it.decision == Decision.CONTINUE.wireValue },
         dismissCount = count { it.decision == Decision.DISMISS.wireValue },
         trackedSeconds = sumOf { it.durationSeconds },
+        todayTotal = todayEntries.size,
+        todayContinueCount = todayEntries.count { it.decision == Decision.CONTINUE.wireValue },
+        todayDismissCount = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
+        todayTrackedSeconds = todayEntries.sumOf { it.trackedSecondsForDate(today) },
+        todayImpulseOpenCount = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
         topCategories = summarizeCounts(limit = 3) { IntentionCategories.displayLabelFor(it.intentionCategory) },
         topTargets = summarizeCounts(limit = 3) { entry ->
             entry.appLabel.ifBlank {
@@ -187,5 +205,44 @@ fun formatTimestamp(instantText: String): String {
         formatter.format(Instant.parse(instantText))
     } catch (_: Exception) {
         instantText
+    }
+}
+
+private fun UsageLogEntry.localDateOrNull(): LocalDate? {
+    return instantOrNull(timestamp)?.atZone(ClockHolder.clock.zone)?.toLocalDate()
+}
+
+private fun UsageLogEntry.countsForDate(targetDate: LocalDate): Boolean {
+    if (trackedSecondsForDate(targetDate) > 0) {
+        return true
+    }
+    return localDateOrNull() == targetDate
+}
+
+private fun UsageLogEntry.trackedSecondsForDate(targetDate: LocalDate): Int {
+    if (durationSeconds <= 0) {
+        return 0
+    }
+    val startedAt = instantOrNull(usageStartedAt)
+    val endedAt = instantOrNull(usageEndedAt)
+    if (startedAt != null && endedAt != null && endedAt.isAfter(startedAt)) {
+        val zone = ClockHolder.clock.zone
+        val dayStart = targetDate.atStartOfDay(zone).toInstant()
+        val dayEnd = targetDate.plusDays(1).atStartOfDay(zone).toInstant()
+        val overlapStart = if (startedAt.isAfter(dayStart)) startedAt else dayStart
+        val overlapEnd = if (endedAt.isBefore(dayEnd)) endedAt else dayEnd
+        if (overlapEnd.isAfter(overlapStart)) {
+            return Duration.between(overlapStart, overlapEnd).seconds.toInt()
+        }
+        return 0
+    }
+    return if (localDateOrNull() == targetDate) durationSeconds else 0
+}
+
+private fun instantOrNull(value: String): Instant? {
+    return try {
+        Instant.parse(value)
+    } catch (_: Exception) {
+        null
     }
 }

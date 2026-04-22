@@ -87,6 +87,12 @@ def _format_top_items(items: list[dict[str, object]], label_key: str, empty_labe
 
 def _build_summary_text(summary: dict[str, object]) -> str:
     tracked_seconds = int(summary.get("tracked_seconds", 0))
+    today_tracked_seconds = int(summary.get("today_tracked_seconds", 0))
+    today_line = (
+        f"今日 {int(summary.get('today_total', 0))} | 继续 {int(summary.get('today_continue', 0))} | "
+        f"放弃 {int(summary.get('today_dismiss', 0))} | 冲动打开 {int(summary.get('today_impulse_opens', 0))} | "
+        f"已记录 {_format_duration(today_tracked_seconds)}"
+    )
     totals_line = (
         f"总计 {int(summary.get('total', 0))} | 继续 {int(summary.get('continue', 0))} | "
         f"放弃 {int(summary.get('dismiss', 0))} | 冲动打开 {int(summary.get('impulse_opens', 0))} | "
@@ -102,7 +108,7 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         "target",
         "暂无",
     )
-    return "\n".join((totals_line, top_categories_line, top_targets_line))
+    return "\n".join((today_line, totals_line, top_categories_line, top_targets_line))
 
 
 class InterventionOverlay(tk.Toplevel):

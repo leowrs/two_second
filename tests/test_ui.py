@@ -104,6 +104,11 @@ class UiFormattingTests(unittest.TestCase):
     def test_build_summary_text_includes_totals_impulse_categories_and_targets(self) -> None:
         text = _build_summary_text(
             {
+                "today_total": 3,
+                "today_continue": 2,
+                "today_dismiss": 1,
+                "today_tracked_seconds": 65,
+                "today_impulse_opens": 1,
                 "total": 7,
                 "continue": 4,
                 "dismiss": 3,
@@ -120,6 +125,7 @@ class UiFormattingTests(unittest.TestCase):
             }
         )
 
+        self.assertIn("今日 3 | 继续 2 | 放弃 1 | 冲动打开 1 | 已记录 1分5秒", text)
         self.assertIn("总计 7 | 继续 4 | 放弃 3 | 冲动打开 2 | 已记录 2分5秒", text)
         self.assertIn("高频类别：回复消息×3、无聊/拖延×2", text)
         self.assertIn("高频目标：微信×4、浏览器×2", text)
