@@ -151,6 +151,14 @@ def _format_high_risk_hours(items: list[dict[str, object]]) -> str:
     return "；".join(formatted)
 
 
+def _format_today_receipt(summary: dict[str, object]) -> str:
+    return (
+        f"今日已拦截 {int(summary.get('today_total', 0))} 次"
+        f" | 冲动打开 {int(summary.get('today_impulse_opens', 0))} 次"
+        f" | 平衡分 {int(summary.get('today_balance_score', 0))}"
+    )
+
+
 def _build_summary_text(summary: dict[str, object]) -> str:
     tracked_seconds = int(summary.get("tracked_seconds", 0))
     today_tracked_seconds = int(summary.get("today_tracked_seconds", 0))
@@ -1033,9 +1041,11 @@ class TwoSecondApp:
                         decisions=[entry.decision for entry in entries],
                     )
                     latest = entries[-1]
+                    summary = self.log_store.summarize()
                     self.status_var.set(
                         f"已记录 {_format_decision_label(latest.decision, latest.terminated)}：{event.process.display_name}"
                         + (f" | {_format_duration(latest.duration_seconds)}" if latest.duration_seconds else "")
+                        + f" | {_format_today_receipt(summary)}"
                     )
         except queue.Empty:
             pass

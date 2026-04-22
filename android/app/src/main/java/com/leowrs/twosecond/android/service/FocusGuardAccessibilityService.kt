@@ -5,13 +5,16 @@ import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import com.leowrs.twosecond.android.data.TriggerStateSnapshot
 import com.leowrs.twosecond.android.data.TwoSecondStore
 import com.leowrs.twosecond.android.model.ActiveUsageSession
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
 import com.leowrs.twosecond.android.model.UsageLogEntry
+import com.leowrs.twosecond.android.model.buildInterventionReceipt
 import com.leowrs.twosecond.android.model.progressiveDelaySeconds
+import com.leowrs.twosecond.android.model.toSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,8 +143,15 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             return
         }
 
+        val entry = buildDismissLogEntry(rule, packageName, appLabel, triggeredAt, intentionCategory, intention)
         scope.launch {
-            store.appendLog(buildDismissLogEntry(rule, packageName, appLabel, triggeredAt, intentionCategory, intention))
+            store.appendLog(entry)
+            recentLogs = store.logsFlow.first()
+            Toast.makeText(
+                applicationContext,
+                buildInterventionReceipt(recentLogs.toSummary()),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
 
         if (rule.dismissToHome) {
@@ -158,8 +168,15 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
         overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
+            val entry = buildCompletedSessionLogEntry(session, now, durationSeconds, outcome)
             scope.launch {
-                store.appendLog(buildCompletedSessionLogEntry(session, now, durationSeconds, outcome))
+                store.appendLog(entry)
+                recentLogs = store.logsFlow.first()
+                Toast.makeText(
+                    applicationContext,
+                    buildInterventionReceipt(recentLogs.toSummary()),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             val followUpPackage = pendingRulePackageAfterReview
             pendingRulePackageAfterReview = null

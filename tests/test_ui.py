@@ -8,6 +8,7 @@ from two_second.ui import (
     _build_summary_text,
     _display_intention,
     _format_high_risk_hours,
+    _format_today_receipt,
     _format_target_effectiveness,
     _preserved_temporary_exception_until,
 )
@@ -196,6 +197,18 @@ class UiFormattingTests(unittest.TestCase):
 
     def test_format_high_risk_hours_returns_empty_state_when_no_items(self) -> None:
         self.assertEqual(_format_high_risk_hours([]), "暂无")
+
+    def test_format_today_receipt_uses_today_counts_and_balance_score(self) -> None:
+        self.assertEqual(
+            _format_today_receipt(
+                {
+                    "today_total": 4,
+                    "today_impulse_opens": 2,
+                    "today_balance_score": 58,
+                }
+            ),
+            "今日已拦截 4 次 | 冲动打开 2 次 | 平衡分 58",
+        )
 
     def test_preserved_temporary_exception_until_clears_when_target_changes(self) -> None:
         rule = Rule.create(

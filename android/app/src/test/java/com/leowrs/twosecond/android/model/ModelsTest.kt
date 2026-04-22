@@ -69,6 +69,20 @@ class ModelsTest {
     }
 
     @Test
+    fun build_intervention_receipt_uses_today_counts_and_balance_score() {
+        assertEquals(
+            "今日已拦截 4 次 · 冲动打开 2 次 · 平衡分 58",
+            buildInterventionReceipt(
+                AppSummary(
+                    todayTotal = 4,
+                    todayImpulseOpenCount = 2,
+                    todayBalanceScore = 58,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun summary_counts_continue_dismiss_duration_and_rich_analytics() {
         val originalClock = ClockHolder.clock
         try {

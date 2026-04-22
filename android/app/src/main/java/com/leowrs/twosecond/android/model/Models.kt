@@ -128,6 +128,10 @@ fun calculateBalanceScore(
     return score.coerceIn(0, 100)
 }
 
+fun buildInterventionReceipt(summary: AppSummary): String {
+    return "今日已拦截 ${summary.todayTotal} 次 · 冲动打开 ${summary.todayImpulseOpenCount} 次 · 平衡分 ${summary.todayBalanceScore}"
+}
+
 data class IntentionCategoryOption(
     val wireValue: String,
     val label: String = wireValue,
