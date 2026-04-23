@@ -112,6 +112,24 @@ class InterventionEngine:
                 trigger_count_today=trigger_count_today,
             )
             self._last_triggered[matched_rule.id] = now
+            if matched_rule.is_daily_limit_exceeded(trigger_count_today):
+                self._diagnostics and self._diagnostics.log(
+                    "rule_daily_limit_blocked",
+                    rule_id=matched_rule.id,
+                    rule_name=matched_rule.name,
+                    pid=event.process.pid,
+                    trigger_count_today=trigger_count_today,
+                    daily_limit=matched_rule.daily_limit,
+                )
+                return entries + self._apply_response(
+                    request,
+                    InterventionResponse(
+                        decision=Decision.DISMISS,
+                        intention="已达到每日上限",
+                        intention_category="无聊/拖延",
+                    ),
+                    now,
+                )
             self._diagnostics and self._diagnostics.log(
                 "presenting_intervention",
                 rule_id=matched_rule.id,

@@ -240,6 +240,7 @@ data class AppRule(
     val delaySeconds: Int = DEFAULT_DELAY_SECONDS,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
     val reinterventionSeconds: Int = DEFAULT_REINTERVENTION_SECONDS,
+    val dailyLimit: Int = 0,
     val activeStartTime: String = "",
     val activeEndTime: String = "",
     val temporaryExceptionUntil: String = "",
@@ -261,6 +262,10 @@ data class AppRule(
             endText = activeEndTime,
             current = now.atZone(zoneId).toLocalTime(),
         )
+    }
+
+    fun isDailyLimitExceeded(triggerCountToday: Int): Boolean {
+        return dailyLimit > 0 && triggerCountToday > dailyLimit
     }
 
     companion object {

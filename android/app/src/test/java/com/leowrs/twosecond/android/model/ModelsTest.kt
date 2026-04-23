@@ -85,6 +85,16 @@ class ModelsTest {
     }
 
     @Test
+    fun daily_limit_is_exceeded_only_after_configured_count() {
+        val limited = AppRule(name = "微信", packageName = "com.tencent.mm", dailyLimit = 2)
+        val unlimited = AppRule(name = "飞书", packageName = "com.ss.android.lark", dailyLimit = 0)
+
+        assertFalse(limited.isDailyLimitExceeded(2))
+        assertTrue(limited.isDailyLimitExceeded(3))
+        assertFalse(unlimited.isDailyLimitExceeded(100))
+    }
+
+    @Test
     fun calculate_balance_score_uses_dismiss_impulse_and_review_mix() {
         assertEquals(
             60,

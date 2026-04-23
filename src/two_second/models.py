@@ -56,6 +56,7 @@ class Rule:
     delay_seconds: int = DEFAULT_DELAY_SECONDS
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
     reintervention_seconds: int = DEFAULT_REINTERVENTION_SECONDS
+    daily_limit: int = 0
     active_start_time: str = ""
     active_end_time: str = ""
     temporary_exception_until: str = ""
@@ -82,6 +83,7 @@ class Rule:
             reintervention_seconds=int(
                 kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
             ),
+            daily_limit=int(kwargs.get("daily_limit", 0)),
             active_start_time=str(kwargs.get("active_start_time", "")).strip(),
             active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
@@ -111,6 +113,9 @@ class Rule:
 
     def is_active_at(self, now: datetime) -> bool:
         return _is_within_active_window(self.active_start_time, self.active_end_time, now.time())
+
+    def is_daily_limit_exceeded(self, trigger_count_today: int) -> bool:
+        return self.daily_limit > 0 and trigger_count_today > self.daily_limit
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

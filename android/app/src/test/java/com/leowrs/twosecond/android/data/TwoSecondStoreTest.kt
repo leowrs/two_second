@@ -165,6 +165,7 @@ class TwoSecondStoreTest {
                     id = "rule-4",
                     name = "抖音",
                     packageName = "com.ss.android.ugc.aweme",
+                    dailyLimit = 2,
                     activeStartTime = "22:00",
                     activeEndTime = "07:00",
                 ),
@@ -174,6 +175,8 @@ class TwoSecondStoreTest {
         val parsed = parseRules(encoded).single()
 
         assertTrue(encoded.contains("\"activeStartTime\":\"22:00\""))
+        assertTrue(encoded.contains("\"dailyLimit\":2"))
+        assertEquals(2, parsed.dailyLimit)
         assertEquals("22:00", parsed.activeStartTime)
         assertEquals("07:00", parsed.activeEndTime)
         assertEquals(

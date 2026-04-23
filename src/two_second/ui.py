@@ -711,7 +711,7 @@ class TwoSecondApp:
 
         self.rule_table = ttk.Treeview(
             rules_tab,
-            columns=("name", "process", "delay", "cooldown", "reintervention", "active_window", "enabled"),
+            columns=("name", "process", "delay", "cooldown", "reintervention", "daily_limit", "active_window", "enabled"),
             show="headings",
             height=16,
         )
@@ -720,6 +720,7 @@ class TwoSecondApp:
         self.rule_table.heading("delay", text="倒计时")
         self.rule_table.heading("cooldown", text="冷却时间")
         self.rule_table.heading("reintervention", text="再次提醒")
+        self.rule_table.heading("daily_limit", text="每日上限")
         self.rule_table.heading("active_window", text="生效时段")
         self.rule_table.heading("enabled", text="启用")
         self.rule_table.column("name", width=200)
@@ -727,6 +728,7 @@ class TwoSecondApp:
         self.rule_table.column("delay", width=80, anchor="center")
         self.rule_table.column("cooldown", width=100, anchor="center")
         self.rule_table.column("reintervention", width=100, anchor="center")
+        self.rule_table.column("daily_limit", width=90, anchor="center")
         self.rule_table.column("active_window", width=120, anchor="center")
         self.rule_table.column("enabled", width=80, anchor="center")
         self.rule_table.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
@@ -743,6 +745,7 @@ class TwoSecondApp:
         self.delay_var = tk.StringVar(value=str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var = tk.StringVar(value=str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var = tk.StringVar(value=str(DEFAULT_REINTERVENTION_SECONDS))
+        self.daily_limit_var = tk.StringVar(value="0")
         self.active_start_time_var = tk.StringVar()
         self.active_end_time_var = tk.StringVar()
         self.continue_label_var = tk.StringVar(value=DEFAULT_CONTINUE_LABEL)
@@ -772,6 +775,7 @@ class TwoSecondApp:
             ("倒计时（秒）", ttk.Entry(form, textvariable=self.delay_var)),
             ("冷却时间（秒）", ttk.Entry(form, textvariable=self.cooldown_var)),
             ("再次提醒（秒，0为关闭）", ttk.Entry(form, textvariable=self.reintervention_var)),
+            ("每日上限（0为关闭）", ttk.Entry(form, textvariable=self.daily_limit_var)),
             ("启用开始（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_start_time_var)),
             ("启用结束（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_end_time_var)),
             ("继续按钮文案", ttk.Entry(form, textvariable=self.continue_label_var)),
@@ -861,6 +865,7 @@ class TwoSecondApp:
                     _format_duration(rule.delay_seconds),
                     _format_duration(rule.cooldown_seconds),
                     _format_duration(rule.reintervention_seconds) if rule.reintervention_seconds > 0 else "关闭",
+                    str(rule.daily_limit) if rule.daily_limit > 0 else "关闭",
                     _format_active_window(rule),
                     _format_rule_state(rule),
                 ),
@@ -884,6 +889,7 @@ class TwoSecondApp:
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
+        self.daily_limit_var.set(str(rule.daily_limit))
         self.active_start_time_var.set(rule.active_start_time)
         self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
@@ -904,6 +910,7 @@ class TwoSecondApp:
         self.delay_var.set(str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var.set(str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var.set(str(DEFAULT_REINTERVENTION_SECONDS))
+        self.daily_limit_var.set("0")
         self.active_start_time_var.set("")
         self.active_end_time_var.set("")
         self.continue_label_var.set(DEFAULT_CONTINUE_LABEL)
@@ -964,6 +971,7 @@ class TwoSecondApp:
                 name=self.name_var.get().strip() or "模板预览",
                 process_name=self.process_name_var.get().strip(),
                 process_path=self.process_path_var.get().strip(),
+                daily_limit=self.daily_limit_var.get().strip() or 0,
                 active_start_time=self.active_start_time_var.get().strip(),
                 active_end_time=self.active_end_time_var.get().strip(),
             ),
@@ -973,6 +981,7 @@ class TwoSecondApp:
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
+        self.daily_limit_var.set(str(rule.daily_limit))
         self.active_start_time_var.set(rule.active_start_time)
         self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
@@ -987,10 +996,11 @@ class TwoSecondApp:
             delay_seconds = int(self.delay_var.get().strip())
             cooldown_seconds = int(self.cooldown_var.get().strip())
             reintervention_seconds = int(self.reintervention_var.get().strip())
+            daily_limit = int(self.daily_limit_var.get().strip())
         except ValueError as error:
-            raise ValueError("倒计时、冷却时间和再次提醒时间必须是整数。") from error
-        if delay_seconds < 0 or cooldown_seconds < 0 or reintervention_seconds < 0:
-            raise ValueError("倒计时、冷却时间和再次提醒时间不能小于 0。")
+            raise ValueError("倒计时、冷却时间、再次提醒时间和每日上限必须是整数。") from error
+        if delay_seconds < 0 or cooldown_seconds < 0 or reintervention_seconds < 0 or daily_limit < 0:
+            raise ValueError("倒计时、冷却时间、再次提醒时间和每日上限不能小于 0。")
         active_start_time = self.active_start_time_var.get().strip()
         active_end_time = self.active_end_time_var.get().strip()
         if bool(active_start_time) != bool(active_end_time):
@@ -1016,6 +1026,7 @@ class TwoSecondApp:
             delay_seconds=delay_seconds,
             cooldown_seconds=cooldown_seconds,
             reintervention_seconds=reintervention_seconds,
+            daily_limit=daily_limit,
             active_start_time=active_start_time,
             active_end_time=active_end_time,
             temporary_exception_until=_preserved_temporary_exception_until(

@@ -537,6 +537,7 @@ private fun RuleCard(
                     if (rule.reinterventionSeconds > 0) "再次提醒 ${formatDuration(rule.reinterventionSeconds)}"
                     else "再次提醒关闭"
                 )
+                SummaryChip(if (rule.dailyLimit > 0) "每日上限 ${rule.dailyLimit} 次" else "每日上限关闭")
                 SummaryChip(activeWindowLabel(rule.activeStartTime, rule.activeEndTime))
                 SummaryChip(if (rule.dismissToHome) "放弃返回桌面" else "仅记录放弃")
                 if (rule.hasActiveTemporaryException(java.time.Instant.now())) {
@@ -687,6 +688,7 @@ private fun RuleEditorDialog(
     var reinterventionText by rememberSaveable(initialRule.id) {
         mutableStateOf(initialRule.reinterventionSeconds.toString())
     }
+    var dailyLimitText by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dailyLimit.toString()) }
     var activeStartTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeStartTime) }
     var activeEndTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeEndTime) }
     var dismissToHome by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dismissToHome) }
@@ -701,15 +703,17 @@ private fun RuleEditorDialog(
                     val delay = delayText.toIntOrNull()
                     val cooldown = cooldownText.toIntOrNull()
                     val reintervention = reinterventionText.toIntOrNull()
+                    val dailyLimit = dailyLimitText.toIntOrNull()
                     if (name.isBlank()) {
                         errorText = "名称不能为空。"
                         return@Button
                     }
                     if (delay == null || delay < 0 ||
                         cooldown == null || cooldown < 0 ||
-                        reintervention == null || reintervention < 0
+                        reintervention == null || reintervention < 0 ||
+                        dailyLimit == null || dailyLimit < 0
                     ) {
-                        errorText = "倒计时、冷却时间和再次提醒必须是大于等于 0 的整数。"
+                        errorText = "倒计时、冷却时间、再次提醒和每日上限必须是大于等于 0 的整数。"
                         return@Button
                     }
                     val activeStart = activeStartTime.trim()
@@ -732,6 +736,7 @@ private fun RuleEditorDialog(
                             delaySeconds = delay,
                             cooldownSeconds = cooldown,
                             reinterventionSeconds = reintervention,
+                            dailyLimit = dailyLimit,
                             activeStartTime = activeStart,
                             activeEndTime = activeEnd,
                             dismissToHome = dismissToHome,
@@ -783,6 +788,7 @@ private fun RuleEditorDialog(
                                         cooldownSeconds = cooldownText.toIntOrNull() ?: initialRule.cooldownSeconds,
                                         reinterventionSeconds = reinterventionText.toIntOrNull()
                                             ?: initialRule.reinterventionSeconds,
+                                        dailyLimit = dailyLimitText.toIntOrNull() ?: initialRule.dailyLimit,
                                         activeStartTime = activeStartTime,
                                         activeEndTime = activeEndTime,
                                         dismissToHome = dismissToHome,
@@ -797,6 +803,7 @@ private fun RuleEditorDialog(
                                 delayText = updated.delaySeconds.toString()
                                 cooldownText = updated.cooldownSeconds.toString()
                                 reinterventionText = updated.reinterventionSeconds.toString()
+                                dailyLimitText = updated.dailyLimit.toString()
                                 activeStartTime = updated.activeStartTime
                                 activeEndTime = updated.activeEndTime
                                 dismissToHome = updated.dismissToHome
@@ -846,6 +853,14 @@ private fun RuleEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("再次提醒秒数") },
                     supportingText = { Text("继续使用后仍停留在该应用，超过这个时间会再次提醒；填 0 关闭。") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = dailyLimitText,
+                    onValueChange = { dailyLimitText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("每日打开次数上限") },
+                    supportingText = { Text("超过后自动记录为放弃并按规则返回桌面；填 0 关闭。") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

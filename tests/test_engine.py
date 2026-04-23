@@ -336,6 +336,50 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(rule.is_active_at(datetime(2026, 4, 22, 6, 59, 0)))
         self.assertFalse(rule.is_active_at(datetime(2026, 4, 22, 12, 0, 0)))
 
+    def test_engine_auto_dismisses_after_daily_limit_is_exceeded(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.DISMISS,
+                intention="第一次先不用",
+                intention_category="看通知",
+            )
+        )
+        controller = FakeController()
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
+        engine.update_rules(
+            [
+                Rule.create(
+                    name="微信",
+                    process_name="WeChat.exe",
+                    cooldown_seconds=0,
+                    daily_limit=1,
+                )
+            ]
+        )
+
+        first_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=88, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 10, 0, 0),
+            )
+        )
+        second_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=89, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 10, 5, 0),
+            )
+        )
+
+        self.assertEqual(len(first_entries), 1)
+        self.assertEqual(len(second_entries), 1)
+        self.assertEqual(second_entries[0].decision, "dismiss")
+        self.assertEqual(second_entries[0].intention, "已达到每日上限")
+        self.assertEqual(second_entries[0].intention_category, "无聊/拖延")
+        self.assertEqual(len(gate.calls), 1)
+        self.assertEqual(controller.terminated, [88, 89])
+
     def test_engine_progressively_increases_delay_for_repeat_triggers_same_day(self) -> None:
         gate = RecordingGate(
             InterventionResponse(

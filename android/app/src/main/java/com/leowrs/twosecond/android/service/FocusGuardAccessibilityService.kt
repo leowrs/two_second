@@ -125,6 +125,29 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         val triggerCountToday = nextTriggerCount(rule.id, now)
         lastTriggeredAt[rule.id] = now
         val appLabel = resolveAppLabel(packageName)
+        if (rule.isDailyLimitExceeded(triggerCountToday)) {
+            val entry = buildDismissLogEntry(
+                rule = rule,
+                packageName = packageName,
+                appLabel = appLabel,
+                triggeredAt = now,
+                intentionCategory = "无聊/拖延",
+                intention = "已达到每日上限",
+            )
+            scope.launch {
+                store.appendLog(entry)
+                recentLogs = store.logsFlow.first()
+                Toast.makeText(
+                    applicationContext,
+                    buildInterventionReceipt(recentLogs.toSummary()),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            if (rule.dismissToHome) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            return
+        }
         overlayController.show(
             rule = rule,
             appLabel = appLabel,
