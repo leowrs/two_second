@@ -166,6 +166,7 @@ class TwoSecondStoreTest {
                     name = "抖音",
                     packageName = "com.ss.android.ugc.aweme",
                     dailyLimit = 2,
+                    snoozeMinutes = 45,
                     activeStartTime = "22:00",
                     activeEndTime = "07:00",
                 ),
@@ -176,7 +177,9 @@ class TwoSecondStoreTest {
 
         assertTrue(encoded.contains("\"activeStartTime\":\"22:00\""))
         assertTrue(encoded.contains("\"dailyLimit\":2"))
+        assertTrue(encoded.contains("\"snoozeMinutes\":45"))
         assertEquals(2, parsed.dailyLimit)
+        assertEquals(45, parsed.snoozeMinutes)
         assertEquals("22:00", parsed.activeStartTime)
         assertEquals("07:00", parsed.activeEndTime)
         assertEquals(
@@ -192,6 +195,20 @@ class TwoSecondStoreTest {
                 ]
                 """.trimIndent(),
             ).single().activeStartTime,
+        )
+        assertEquals(
+            15,
+            parseRules(
+                """
+                [
+                  {
+                    "id":"rule-6",
+                    "name":"飞书",
+                    "packageName":"com.ss.android.lark"
+                  }
+                ]
+                """.trimIndent(),
+            ).single().snoozeMinutes,
         )
     }
 }

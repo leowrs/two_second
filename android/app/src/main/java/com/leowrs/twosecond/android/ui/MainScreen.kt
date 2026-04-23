@@ -538,6 +538,7 @@ private fun RuleCard(
                     else "再次提醒关闭"
                 )
                 SummaryChip(if (rule.dailyLimit > 0) "每日上限 ${rule.dailyLimit} 次" else "每日上限关闭")
+                SummaryChip("临时放行 ${rule.snoozeMinutes}分钟")
                 SummaryChip(activeWindowLabel(rule.activeStartTime, rule.activeEndTime))
                 SummaryChip(if (rule.dismissToHome) "放弃返回桌面" else "仅记录放弃")
                 if (rule.hasActiveTemporaryException(java.time.Instant.now())) {
@@ -554,7 +555,7 @@ private fun RuleCard(
 
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onSnooze) {
-                    Text("放行15分钟")
+                    Text("放行${rule.snoozeMinutes}分钟")
                 }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Rounded.Delete, contentDescription = "删除规则")
@@ -689,6 +690,7 @@ private fun RuleEditorDialog(
         mutableStateOf(initialRule.reinterventionSeconds.toString())
     }
     var dailyLimitText by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dailyLimit.toString()) }
+    var snoozeMinutesText by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.snoozeMinutes.toString()) }
     var activeStartTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeStartTime) }
     var activeEndTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeEndTime) }
     var dismissToHome by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dismissToHome) }
@@ -704,6 +706,7 @@ private fun RuleEditorDialog(
                     val cooldown = cooldownText.toIntOrNull()
                     val reintervention = reinterventionText.toIntOrNull()
                     val dailyLimit = dailyLimitText.toIntOrNull()
+                    val snoozeMinutes = snoozeMinutesText.toIntOrNull()
                     if (name.isBlank()) {
                         errorText = "名称不能为空。"
                         return@Button
@@ -711,9 +714,10 @@ private fun RuleEditorDialog(
                     if (delay == null || delay < 0 ||
                         cooldown == null || cooldown < 0 ||
                         reintervention == null || reintervention < 0 ||
-                        dailyLimit == null || dailyLimit < 0
+                        dailyLimit == null || dailyLimit < 0 ||
+                        snoozeMinutes == null || snoozeMinutes <= 0
                     ) {
-                        errorText = "倒计时、冷却时间、再次提醒和每日上限必须是大于等于 0 的整数。"
+                        errorText = "倒计时、冷却时间、再次提醒、每日上限必须大于等于 0，临时放行必须大于 0。"
                         return@Button
                     }
                     val activeStart = activeStartTime.trim()
@@ -737,6 +741,7 @@ private fun RuleEditorDialog(
                             cooldownSeconds = cooldown,
                             reinterventionSeconds = reintervention,
                             dailyLimit = dailyLimit,
+                            snoozeMinutes = snoozeMinutes,
                             activeStartTime = activeStart,
                             activeEndTime = activeEnd,
                             dismissToHome = dismissToHome,
@@ -789,6 +794,7 @@ private fun RuleEditorDialog(
                                         reinterventionSeconds = reinterventionText.toIntOrNull()
                                             ?: initialRule.reinterventionSeconds,
                                         dailyLimit = dailyLimitText.toIntOrNull() ?: initialRule.dailyLimit,
+                                        snoozeMinutes = snoozeMinutesText.toIntOrNull() ?: initialRule.snoozeMinutes,
                                         activeStartTime = activeStartTime,
                                         activeEndTime = activeEndTime,
                                         dismissToHome = dismissToHome,
@@ -804,6 +810,7 @@ private fun RuleEditorDialog(
                                 cooldownText = updated.cooldownSeconds.toString()
                                 reinterventionText = updated.reinterventionSeconds.toString()
                                 dailyLimitText = updated.dailyLimit.toString()
+                                snoozeMinutesText = updated.snoozeMinutes.toString()
                                 activeStartTime = updated.activeStartTime
                                 activeEndTime = updated.activeEndTime
                                 dismissToHome = updated.dismissToHome
@@ -861,6 +868,14 @@ private fun RuleEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("每日打开次数上限") },
                     supportingText = { Text("超过后自动记录为放弃并按规则返回桌面；填 0 关闭。") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = snoozeMinutesText,
+                    onValueChange = { snoozeMinutesText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("临时放行分钟数") },
+                    supportingText = { Text("规则卡片上的“放行”按钮会使用这个时长。") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

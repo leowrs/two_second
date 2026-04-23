@@ -87,7 +87,9 @@ class MainViewModel(
         viewModelScope.launch {
             store.upsertRule(
                 rule.copy(
-                    temporaryExceptionUntil = Instant.now().plusSeconds(15 * 60L).toString(),
+                    temporaryExceptionUntil = Instant.now()
+                        .plusSeconds(maxOf(1, rule.snoozeMinutes) * 60L)
+                        .toString(),
                 ),
             )
         }

@@ -257,6 +257,13 @@ class UiFormattingTests(unittest.TestCase):
         self.assertFalse(_is_valid_time_text("24:00"))
         self.assertFalse(_is_valid_time_text("09:60"))
 
+    def test_rule_defaults_include_configurable_snooze_minutes(self) -> None:
+        self.assertEqual(15, Rule.create(name="微信", process_name="WeChat.exe").snooze_minutes)
+        self.assertEqual(
+            45,
+            Rule.create(name="微信", process_name="WeChat.exe", snooze_minutes=45).snooze_minutes,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

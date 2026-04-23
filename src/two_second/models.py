@@ -57,6 +57,7 @@ class Rule:
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
     reintervention_seconds: int = DEFAULT_REINTERVENTION_SECONDS
     daily_limit: int = 0
+    snooze_minutes: int = 15
     active_start_time: str = ""
     active_end_time: str = ""
     temporary_exception_until: str = ""
@@ -84,6 +85,7 @@ class Rule:
                 kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
             ),
             daily_limit=int(kwargs.get("daily_limit", 0)),
+            snooze_minutes=int(kwargs.get("snooze_minutes", 15)),
             active_start_time=str(kwargs.get("active_start_time", "")).strip(),
             active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),

@@ -154,6 +154,7 @@ internal fun parseRules(raw: String?): List<AppRule> {
                             DEFAULT_REINTERVENTION_SECONDS,
                         ),
                         dailyLimit = jsonObject.intOrDefault("dailyLimit", 0),
+                        snoozeMinutes = jsonObject.intOrDefault("snoozeMinutes", 15),
                         activeStartTime = jsonObject.stringOrEmpty("activeStartTime"),
                         activeEndTime = jsonObject.stringOrEmpty("activeEndTime"),
                         temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
@@ -182,6 +183,7 @@ internal fun encodeRules(rules: List<AppRule>): String {
                     put("cooldownSeconds", JsonPrimitive(rule.cooldownSeconds))
                     put("reinterventionSeconds", JsonPrimitive(rule.reinterventionSeconds))
                     put("dailyLimit", JsonPrimitive(rule.dailyLimit))
+                    put("snoozeMinutes", JsonPrimitive(rule.snoozeMinutes))
                     put("activeStartTime", JsonPrimitive(rule.activeStartTime))
                     put("activeEndTime", JsonPrimitive(rule.activeEndTime))
                     put("temporaryExceptionUntil", JsonPrimitive(rule.temporaryExceptionUntil))

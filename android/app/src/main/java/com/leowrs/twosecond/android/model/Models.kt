@@ -241,6 +241,7 @@ data class AppRule(
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
     val reinterventionSeconds: Int = DEFAULT_REINTERVENTION_SECONDS,
     val dailyLimit: Int = 0,
+    val snoozeMinutes: Int = 15,
     val activeStartTime: String = "",
     val activeEndTime: String = "",
     val temporaryExceptionUntil: String = "",

@@ -95,6 +95,15 @@ class ModelsTest {
     }
 
     @Test
+    fun app_rule_defaults_to_fifteen_minute_snooze() {
+        assertEquals(15, AppRule(name = "微信", packageName = "com.tencent.mm").snoozeMinutes)
+        assertEquals(
+            45,
+            AppRule(name = "微信", packageName = "com.tencent.mm", snoozeMinutes = 45).snoozeMinutes,
+        )
+    }
+
+    @Test
     fun calculate_balance_score_uses_dismiss_impulse_and_review_mix() {
         assertEquals(
             60,

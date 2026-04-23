@@ -746,6 +746,7 @@ class TwoSecondApp:
         self.cooldown_var = tk.StringVar(value=str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var = tk.StringVar(value=str(DEFAULT_REINTERVENTION_SECONDS))
         self.daily_limit_var = tk.StringVar(value="0")
+        self.snooze_minutes_var = tk.StringVar(value="15")
         self.active_start_time_var = tk.StringVar()
         self.active_end_time_var = tk.StringVar()
         self.continue_label_var = tk.StringVar(value=DEFAULT_CONTINUE_LABEL)
@@ -776,6 +777,7 @@ class TwoSecondApp:
             ("冷却时间（秒）", ttk.Entry(form, textvariable=self.cooldown_var)),
             ("再次提醒（秒，0为关闭）", ttk.Entry(form, textvariable=self.reintervention_var)),
             ("每日上限（0为关闭）", ttk.Entry(form, textvariable=self.daily_limit_var)),
+            ("临时放行（分钟）", ttk.Entry(form, textvariable=self.snooze_minutes_var)),
             ("启用开始（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_start_time_var)),
             ("启用结束（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_end_time_var)),
             ("继续按钮文案", ttk.Entry(form, textvariable=self.continue_label_var)),
@@ -890,6 +892,7 @@ class TwoSecondApp:
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
         self.daily_limit_var.set(str(rule.daily_limit))
+        self.snooze_minutes_var.set(str(rule.snooze_minutes))
         self.active_start_time_var.set(rule.active_start_time)
         self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
@@ -911,6 +914,7 @@ class TwoSecondApp:
         self.cooldown_var.set(str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var.set(str(DEFAULT_REINTERVENTION_SECONDS))
         self.daily_limit_var.set("0")
+        self.snooze_minutes_var.set("15")
         self.active_start_time_var.set("")
         self.active_end_time_var.set("")
         self.continue_label_var.set(DEFAULT_CONTINUE_LABEL)
@@ -972,6 +976,7 @@ class TwoSecondApp:
                 process_name=self.process_name_var.get().strip(),
                 process_path=self.process_path_var.get().strip(),
                 daily_limit=self.daily_limit_var.get().strip() or 0,
+                snooze_minutes=self.snooze_minutes_var.get().strip() or 15,
                 active_start_time=self.active_start_time_var.get().strip(),
                 active_end_time=self.active_end_time_var.get().strip(),
             ),
@@ -982,6 +987,7 @@ class TwoSecondApp:
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
         self.daily_limit_var.set(str(rule.daily_limit))
+        self.snooze_minutes_var.set(str(rule.snooze_minutes))
         self.active_start_time_var.set(rule.active_start_time)
         self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
@@ -997,10 +1003,17 @@ class TwoSecondApp:
             cooldown_seconds = int(self.cooldown_var.get().strip())
             reintervention_seconds = int(self.reintervention_var.get().strip())
             daily_limit = int(self.daily_limit_var.get().strip())
+            snooze_minutes = int(self.snooze_minutes_var.get().strip())
         except ValueError as error:
-            raise ValueError("倒计时、冷却时间、再次提醒时间和每日上限必须是整数。") from error
-        if delay_seconds < 0 or cooldown_seconds < 0 or reintervention_seconds < 0 or daily_limit < 0:
-            raise ValueError("倒计时、冷却时间、再次提醒时间和每日上限不能小于 0。")
+            raise ValueError("倒计时、冷却时间、再次提醒时间、每日上限和临时放行时长必须是整数。") from error
+        if (
+            delay_seconds < 0
+            or cooldown_seconds < 0
+            or reintervention_seconds < 0
+            or daily_limit < 0
+            or snooze_minutes <= 0
+        ):
+            raise ValueError("倒计时、冷却时间、再次提醒时间和每日上限不能小于 0，临时放行必须大于 0。")
         active_start_time = self.active_start_time_var.get().strip()
         active_end_time = self.active_end_time_var.get().strip()
         if bool(active_start_time) != bool(active_end_time):
@@ -1027,6 +1040,7 @@ class TwoSecondApp:
             cooldown_seconds=cooldown_seconds,
             reintervention_seconds=reintervention_seconds,
             daily_limit=daily_limit,
+            snooze_minutes=snooze_minutes,
             active_start_time=active_start_time,
             active_end_time=active_end_time,
             temporary_exception_until=_preserved_temporary_exception_until(
@@ -1073,7 +1087,7 @@ class TwoSecondApp:
         rule = next((item for item in self.rules if item.id == self.selected_rule_id), None)
         if rule is None:
             return
-        until_at = datetime.now() + timedelta(minutes=15)
+        until_at = datetime.now() + timedelta(minutes=max(1, rule.snooze_minutes))
         payload = rule.to_dict()
         payload["temporary_exception_until"] = until_at.isoformat(timespec="seconds")
         updated_rule = Rule.create(**payload)
@@ -1082,7 +1096,9 @@ class TwoSecondApp:
         self._refresh_rule_table()
         self.rule_table.selection_set(updated_rule.id)
         self.selected_rule_id = updated_rule.id
-        self.status_var.set(f"已临时放行：{updated_rule.name}，到 {until_at.strftime('%H:%M:%S')}")
+        self.status_var.set(
+            f"已临时放行 {max(1, rule.snooze_minutes)} 分钟：{updated_rule.name}，到 {until_at.strftime('%H:%M:%S')}"
+        )
 
     def test_rule(self) -> None:
         try:
