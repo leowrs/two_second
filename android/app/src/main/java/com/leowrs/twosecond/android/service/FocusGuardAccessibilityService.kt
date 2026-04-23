@@ -1,9 +1,11 @@
 package com.leowrs.twosecond.android.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import com.leowrs.twosecond.android.data.TriggerStateSnapshot
@@ -229,17 +231,27 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     companion object {
         fun isEnabled(serviceContext: android.content.Context): Boolean {
-            val enabledServices = Settings.Secure.getString(
-                serviceContext.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            ).orEmpty()
             val componentName = ComponentName(
                 serviceContext,
                 FocusGuardAccessibilityService::class.java,
             ).flattenToString()
-            return enabledServices
-                .split(':')
-                .any { it.equals(componentName, ignoreCase = true) }
+            val accessibilityManager = serviceContext.getSystemService(AccessibilityManager::class.java)
+            val activeServiceIds = accessibilityManager?.let(::enabledAccessibilityServiceIds)
+            val accessibilityEnabled = Settings.Secure.getInt(
+                serviceContext.contentResolver,
+                Settings.Secure.ACCESSIBILITY_ENABLED,
+                0,
+            ) == 1
+            val enabledServices = Settings.Secure.getString(
+                serviceContext.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ).orEmpty()
+            return resolveAccessibilityServiceEnabled(
+                componentName = componentName,
+                activeServiceIds = activeServiceIds,
+                accessibilityEnabled = accessibilityEnabled,
+                enabledServicesSetting = enabledServices,
+            )
         }
 
         fun buildAccessibilitySettingsIntent(): Intent {
@@ -247,6 +259,41 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
+    }
+}
+
+internal fun resolveAccessibilityServiceEnabled(
+    componentName: String,
+    activeServiceIds: List<String>?,
+    accessibilityEnabled: Boolean,
+    enabledServicesSetting: String,
+): Boolean {
+    if (activeServiceIds != null && containsAccessibilityService(componentName, activeServiceIds)) {
+        return true
+    }
+    if (!accessibilityEnabled) {
+        return false
+    }
+    return containsAccessibilityService(componentName, enabledServicesSetting.split(':'))
+}
+
+internal fun enabledAccessibilityServiceIds(accessibilityManager: AccessibilityManager): List<String> {
+    return accessibilityManager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        .mapNotNull { serviceInfo ->
+            serviceInfo.id?.trim()?.takeIf { it.isNotBlank() }
+                ?: serviceInfo.resolveInfo?.serviceInfo?.let { info ->
+                    ComponentName(info.packageName, info.name).flattenToString()
+                }
+        }
+        .distinct()
+}
+
+internal fun containsAccessibilityService(
+    componentName: String,
+    serviceIds: Iterable<String>,
+): Boolean {
+    return serviceIds.any { serviceId ->
+        serviceId.trim().equals(componentName, ignoreCase = true)
     }
 }
 

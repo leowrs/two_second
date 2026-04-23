@@ -15,6 +15,65 @@ import java.time.ZoneOffset
 
 class FocusGuardAccessibilityServiceTest {
     @Test
+    fun resolve_accessibility_service_enabled_prefers_active_service_list() {
+        val componentName = "com.leowrs.twosecond.android/com.leowrs.twosecond.android.service.FocusGuardAccessibilityService"
+
+        val enabled = resolveAccessibilityServiceEnabled(
+            componentName = componentName,
+            activeServiceIds = listOf(
+                "com.example/.OtherService",
+                componentName,
+            ),
+            accessibilityEnabled = false,
+            enabledServicesSetting = "",
+        )
+
+        assertTrue(enabled)
+    }
+
+    @Test
+    fun resolve_accessibility_service_enabled_returns_true_when_service_is_only_configured_in_settings() {
+        val componentName = "com.leowrs.twosecond.android/com.leowrs.twosecond.android.service.FocusGuardAccessibilityService"
+
+        val enabled = resolveAccessibilityServiceEnabled(
+            componentName = componentName,
+            activeServiceIds = emptyList(),
+            accessibilityEnabled = true,
+            enabledServicesSetting = componentName,
+        )
+
+        assertTrue(enabled)
+    }
+
+    @Test
+    fun resolve_accessibility_service_enabled_falls_back_to_settings_when_active_list_is_unavailable() {
+        val componentName = "com.leowrs.twosecond.android/com.leowrs.twosecond.android.service.FocusGuardAccessibilityService"
+
+        val enabled = resolveAccessibilityServiceEnabled(
+            componentName = componentName,
+            activeServiceIds = null,
+            accessibilityEnabled = true,
+            enabledServicesSetting = "com.example/.OtherService:${componentName.uppercase()}",
+        )
+
+        assertTrue(enabled)
+    }
+
+    @Test
+    fun resolve_accessibility_service_enabled_returns_false_when_accessibility_is_disabled() {
+        val componentName = "com.leowrs.twosecond.android/com.leowrs.twosecond.android.service.FocusGuardAccessibilityService"
+
+        val enabled = resolveAccessibilityServiceEnabled(
+            componentName = componentName,
+            activeServiceIds = emptyList(),
+            accessibilityEnabled = false,
+            enabledServicesSetting = componentName,
+        )
+
+        assertFalse(enabled)
+    }
+
+    @Test
     fun build_dismiss_log_entry_keeps_category_and_free_text() {
         val rule = AppRule(
             id = "rule-1",

@@ -2,10 +2,12 @@ package com.leowrs.twosecond.android.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.MultiProcessDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.DEFAULT_CONTINUE_LABEL
 import com.leowrs.twosecond.android.model.DEFAULT_COOLDOWN_SECONDS
@@ -28,9 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.twoSecondDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "two_second_android",
-)
+private const val STORE_NAME = "two_second_android"
 
 private val RULES_JSON_KEY = stringPreferencesKey("rules_json")
 private val LOGS_JSON_KEY = stringPreferencesKey("logs_json")
@@ -45,20 +45,25 @@ data class TriggerStateSnapshot(
 class TwoSecondStore private constructor(
     private val context: Context,
 ) {
-    val rulesFlow: Flow<List<AppRule>> = context.twoSecondDataStore.data.map { preferences ->
+    private val dataStore: DataStore<Preferences> = MultiProcessDataStoreFactory.create(
+        serializer = PreferencesFileSerializer,
+        produceFile = { context.preferencesDataStoreFile(STORE_NAME) },
+    )
+
+    val rulesFlow: Flow<List<AppRule>> = dataStore.data.map { preferences ->
         parseRules(preferences[RULES_JSON_KEY])
     }
 
-    val logsFlow: Flow<List<UsageLogEntry>> = context.twoSecondDataStore.data.map { preferences ->
+    val logsFlow: Flow<List<UsageLogEntry>> = dataStore.data.map { preferences ->
         parseLogs(preferences[LOGS_JSON_KEY])
     }
 
-    val triggerStateFlow: Flow<TriggerStateSnapshot> = context.twoSecondDataStore.data.map { preferences ->
+    val triggerStateFlow: Flow<TriggerStateSnapshot> = dataStore.data.map { preferences ->
         parseTriggerState(preferences[TRIGGER_STATE_JSON_KEY])
     }
 
     suspend fun upsertRule(rule: AppRule) {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = parseRules(preferences[RULES_JSON_KEY]).toMutableList()
             val index = current.indexOfFirst { it.id == rule.id }
             if (index >= 0) {
@@ -71,14 +76,14 @@ class TwoSecondStore private constructor(
     }
 
     suspend fun deleteRule(ruleId: String) {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val filtered = parseRules(preferences[RULES_JSON_KEY]).filterNot { it.id == ruleId }
             preferences[RULES_JSON_KEY] = encodeRules(filtered)
         }
     }
 
     suspend fun setRuleEnabled(ruleId: String, enabled: Boolean) {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val updated = parseRules(preferences[RULES_JSON_KEY]).map { rule ->
                 if (rule.id == ruleId) rule.copy(enabled = enabled) else rule
             }
@@ -87,20 +92,20 @@ class TwoSecondStore private constructor(
     }
 
     suspend fun appendLog(entry: UsageLogEntry) {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val updated = (parseLogs(preferences[LOGS_JSON_KEY]) + entry).takeLast(200)
             preferences[LOGS_JSON_KEY] = encodeLogs(updated)
         }
     }
 
     suspend fun clearLogs() {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[LOGS_JSON_KEY] = encodeLogs(emptyList())
         }
     }
 
     suspend fun saveTriggerState(snapshot: TriggerStateSnapshot) {
-        context.twoSecondDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[TRIGGER_STATE_JSON_KEY] = encodeTriggerState(snapshot)
         }
     }
