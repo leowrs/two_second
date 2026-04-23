@@ -125,4 +125,35 @@ class TwoSecondStoreTest {
         assertTrue(encoded.contains("\"temporaryExceptionUntil\":\"2026-04-22T10:15:00Z\""))
         assertEquals("2026-04-22T10:15:00Z", parsed.temporaryExceptionUntil)
     }
+
+    @Test
+    fun encode_rules_persists_reintervention_seconds_and_defaults_old_rows() {
+        val encoded = encodeRules(
+            listOf(
+                AppRule(
+                    id = "rule-2",
+                    name = "知乎",
+                    packageName = "com.zhihu.android",
+                    reinterventionSeconds = 240,
+                ),
+            ),
+        )
+
+        assertTrue(encoded.contains("\"reinterventionSeconds\":240"))
+        assertEquals(240, parseRules(encoded).single().reinterventionSeconds)
+        assertEquals(
+            180,
+            parseRules(
+                """
+                [
+                  {
+                    "id":"rule-3",
+                    "name":"微信",
+                    "packageName":"com.tencent.mm"
+                  }
+                ]
+                """.trimIndent(),
+            ).single().reinterventionSeconds,
+        )
+    }
 }

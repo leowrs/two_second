@@ -149,6 +149,34 @@ class FocusGuardAccessibilityServiceTest {
     }
 
     @Test
+    fun next_reintervention_at_uses_rule_interval_and_allows_disabling() {
+        val startedAt = Instant.parse("2026-04-22T03:00:00Z")
+
+        assertEquals(
+            Instant.parse("2026-04-22T03:03:00Z"),
+            nextReinterventionAt(
+                AppRule(
+                    name = "微信",
+                    packageName = "com.tencent.mm",
+                    reinterventionSeconds = 180,
+                ),
+                startedAt,
+            ),
+        )
+        assertEquals(
+            null,
+            nextReinterventionAt(
+                AppRule(
+                    name = "微信",
+                    packageName = "com.tencent.mm",
+                    reinterventionSeconds = 0,
+                ),
+                startedAt,
+            ),
+        )
+    }
+
+    @Test
     fun build_daily_trigger_counts_restores_today_counts_per_rule() {
         val counts = buildDailyTriggerCounts(
             logs = listOf(

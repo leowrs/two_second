@@ -454,6 +454,10 @@ private fun RuleCard(
             ) {
                 SummaryChip("倒计时 ${rule.delaySeconds}秒")
                 SummaryChip("冷却 ${rule.cooldownSeconds}秒")
+                SummaryChip(
+                    if (rule.reinterventionSeconds > 0) "再次提醒 ${formatDuration(rule.reinterventionSeconds)}"
+                    else "再次提醒关闭"
+                )
                 SummaryChip(if (rule.dismissToHome) "放弃返回桌面" else "仅记录放弃")
                 if (rule.hasActiveTemporaryException(java.time.Instant.now())) {
                     SummaryChip("放行到 ${formatTimestamp(rule.temporaryExceptionUntil)}")
@@ -600,6 +604,9 @@ private fun RuleEditorDialog(
     var dismissLabel by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dismissLabel) }
     var delayText by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.delaySeconds.toString()) }
     var cooldownText by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.cooldownSeconds.toString()) }
+    var reinterventionText by rememberSaveable(initialRule.id) {
+        mutableStateOf(initialRule.reinterventionSeconds.toString())
+    }
     var dismissToHome by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dismissToHome) }
     var enabled by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.enabled) }
     var errorText by rememberSaveable(initialRule.id) { mutableStateOf("") }
@@ -611,12 +618,16 @@ private fun RuleEditorDialog(
                 onClick = {
                     val delay = delayText.toIntOrNull()
                     val cooldown = cooldownText.toIntOrNull()
+                    val reintervention = reinterventionText.toIntOrNull()
                     if (name.isBlank()) {
                         errorText = "名称不能为空。"
                         return@Button
                     }
-                    if (delay == null || delay < 0 || cooldown == null || cooldown < 0) {
-                        errorText = "倒计时和冷却时间必须是大于等于 0 的整数。"
+                    if (delay == null || delay < 0 ||
+                        cooldown == null || cooldown < 0 ||
+                        reintervention == null || reintervention < 0
+                    ) {
+                        errorText = "倒计时、冷却时间和再次提醒必须是大于等于 0 的整数。"
                         return@Button
                     }
                     onConfirm(
@@ -628,6 +639,7 @@ private fun RuleEditorDialog(
                             dismissLabel = dismissLabel.trim().ifBlank { "先不用" },
                             delaySeconds = delay,
                             cooldownSeconds = cooldown,
+                            reinterventionSeconds = reintervention,
                             dismissToHome = dismissToHome,
                             enabled = enabled,
                         ),
@@ -675,6 +687,8 @@ private fun RuleEditorDialog(
                                         dismissLabel = dismissLabel,
                                         delaySeconds = delayText.toIntOrNull() ?: initialRule.delaySeconds,
                                         cooldownSeconds = cooldownText.toIntOrNull() ?: initialRule.cooldownSeconds,
+                                        reinterventionSeconds = reinterventionText.toIntOrNull()
+                                            ?: initialRule.reinterventionSeconds,
                                         dismissToHome = dismissToHome,
                                         enabled = enabled,
                                     ),
@@ -686,6 +700,7 @@ private fun RuleEditorDialog(
                                 dismissLabel = updated.dismissLabel
                                 delayText = updated.delaySeconds.toString()
                                 cooldownText = updated.cooldownSeconds.toString()
+                                reinterventionText = updated.reinterventionSeconds.toString()
                                 dismissToHome = updated.dismissToHome
                             },
                             label = { Text(template.label) },
@@ -727,6 +742,14 @@ private fun RuleEditorDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
+                OutlinedTextField(
+                    value = reinterventionText,
+                    onValueChange = { reinterventionText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("再次提醒秒数") },
+                    supportingText = { Text("继续使用后仍停留在该应用，超过这个时间会再次提醒；填 0 关闭。") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
                 OutlinedTextField(
                     value = continueLabel,
                     onValueChange = { continueLabel = it },

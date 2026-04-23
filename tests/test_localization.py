@@ -19,6 +19,7 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(default_rule.prompt_body, "你刚打开了 {app}。现在具体要做什么？")
         self.assertEqual(default_rule.continue_label, "继续使用")
         self.assertEqual(default_rule.dismiss_label, "先不用")
+        self.assertEqual(default_rule.reintervention_seconds, 180)
 
     def test_supported_intention_categories_use_chinese_copy(self) -> None:
         self.assertEqual(

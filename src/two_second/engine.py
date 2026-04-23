@@ -126,6 +126,39 @@ class InterventionEngine:
 
         return entries
 
+    def check_active_session(self, now: datetime | None = None) -> list[LogEntry]:
+        session = self._active_session
+        if session is None:
+            return []
+        checked_at = now or datetime.now()
+        next_at = session.next_reintervention_at
+        if next_at is None or checked_at < next_at:
+            return []
+
+        trigger_count_today = self._next_trigger_count(session.rule.id, checked_at)
+        request = InterventionRequest(
+            rule=session.rule,
+            process=session.process,
+            triggered_at=checked_at,
+            effective_delay_seconds=_progressive_delay_seconds(
+                session.rule.delay_seconds,
+                trigger_count_today,
+            ),
+            trigger_count_today=trigger_count_today,
+        )
+        self._last_triggered[session.rule.id] = checked_at
+        self._diagnostics and self._diagnostics.log(
+            "presenting_reintervention",
+            rule_id=session.rule.id,
+            rule_name=session.rule.name,
+            pid=session.process.pid,
+            effective_delay_seconds=request.effective_delay_seconds,
+            trigger_count_today=trigger_count_today,
+        )
+        response = self._gate.present(request)
+        responded_at = datetime.now()
+        return self._apply_reintervention_response(request, response, responded_at)
+
     def _find_matching_rule(self, process: ProcessInfo, now: datetime) -> Rule | None:
         for rule in self._rules:
             if rule.matches(process.name, process.exe_path) and not rule.has_active_temporary_exception(now):
@@ -147,6 +180,7 @@ class InterventionEngine:
                 started_at=session_start,
                 intention=response.intention,
                 intention_category=response.intention_category,
+                next_reintervention_at=_next_reintervention_at(request.rule, session_start),
             )
             self._diagnostics and self._diagnostics.log(
                 "usage_session_started",
@@ -185,12 +219,48 @@ class InterventionEngine:
         self._log_store.append(entry)
         return [entry]
 
+    def _apply_reintervention_response(
+        self,
+        request: InterventionRequest,
+        response: InterventionResponse,
+        responded_at: datetime,
+    ) -> list[LogEntry]:
+        if response.decision == Decision.CONTINUE:
+            if self._active_session is not None:
+                self._active_session = replace(
+                    self._active_session,
+                    intention=response.intention,
+                    intention_category=response.intention_category,
+                    next_reintervention_at=_next_reintervention_at(request.rule, responded_at),
+                )
+            self._diagnostics and self._diagnostics.log(
+                "usage_session_reintervention_continued",
+                rule_id=request.rule.id,
+                rule_name=request.rule.name,
+                pid=request.process.pid,
+                intention=response.intention,
+            )
+            return []
+
+        entries: list[LogEntry] = []
+        session_entry = self._finish_active_session(responded_at)
+        if session_entry is not None:
+            session_entry = self._apply_session_review(session_entry)
+            self._log_store.append(session_entry)
+            entries.append(session_entry)
+        return entries + self._apply_response(request, response, responded_at)
+
     def _end_active_session_if_needed(self, current_process: ProcessInfo, now) -> LogEntry | None:
         if self._active_session is None:
             return None
         if current_process.pid == self._active_session.process.pid:
             return None
 
+        return self._finish_active_session(now)
+
+    def _finish_active_session(self, now: datetime) -> LogEntry | None:
+        if self._active_session is None:
+            return None
         session = self._active_session
         self._active_session = None
         elapsed_seconds = max(0.0, (now - session.started_at).total_seconds())
@@ -304,6 +374,12 @@ def _progressive_delay_seconds(base_delay_seconds: int, trigger_count_today: int
         return safe_base_delay
     extra_seconds = min(12, max(0, trigger_count_today - 1) * 4)
     return safe_base_delay + extra_seconds
+
+
+def _next_reintervention_at(rule: Rule, started_at: datetime) -> datetime | None:
+    if rule.reintervention_seconds <= 0:
+        return None
+    return started_at + timedelta(seconds=rule.reintervention_seconds)
 
 
 def _entry_local_date(timestamp: str) -> date | None:

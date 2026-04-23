@@ -18,6 +18,7 @@ from .models import (
     DEFAULT_DISMISS_LABEL,
     DEFAULT_PROMPT_BODY,
     DEFAULT_PROMPT_TITLE,
+    DEFAULT_REINTERVENTION_SECONDS,
     Decision,
     InterventionRequest,
     InterventionResponse,
@@ -677,7 +678,7 @@ class TwoSecondApp:
 
         self.rule_table = ttk.Treeview(
             rules_tab,
-            columns=("name", "process", "delay", "cooldown", "enabled"),
+            columns=("name", "process", "delay", "cooldown", "reintervention", "enabled"),
             show="headings",
             height=16,
         )
@@ -685,11 +686,13 @@ class TwoSecondApp:
         self.rule_table.heading("process", text="进程")
         self.rule_table.heading("delay", text="倒计时")
         self.rule_table.heading("cooldown", text="冷却时间")
+        self.rule_table.heading("reintervention", text="再次提醒")
         self.rule_table.heading("enabled", text="启用")
         self.rule_table.column("name", width=200)
         self.rule_table.column("process", width=260)
         self.rule_table.column("delay", width=80, anchor="center")
         self.rule_table.column("cooldown", width=100, anchor="center")
+        self.rule_table.column("reintervention", width=100, anchor="center")
         self.rule_table.column("enabled", width=80, anchor="center")
         self.rule_table.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
         self.rule_table.bind("<<TreeviewSelect>>", self._load_selected_rule)
@@ -704,6 +707,7 @@ class TwoSecondApp:
         self.prompt_title_var = tk.StringVar(value=DEFAULT_PROMPT_TITLE)
         self.delay_var = tk.StringVar(value=str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var = tk.StringVar(value=str(DEFAULT_COOLDOWN_SECONDS))
+        self.reintervention_var = tk.StringVar(value=str(DEFAULT_REINTERVENTION_SECONDS))
         self.continue_label_var = tk.StringVar(value=DEFAULT_CONTINUE_LABEL)
         self.dismiss_label_var = tk.StringVar(value=DEFAULT_DISMISS_LABEL)
         self.template_var = tk.StringVar()
@@ -730,6 +734,7 @@ class TwoSecondApp:
             ("提示标题", ttk.Entry(form, textvariable=self.prompt_title_var)),
             ("倒计时（秒）", ttk.Entry(form, textvariable=self.delay_var)),
             ("冷却时间（秒）", ttk.Entry(form, textvariable=self.cooldown_var)),
+            ("再次提醒（秒，0为关闭）", ttk.Entry(form, textvariable=self.reintervention_var)),
             ("继续按钮文案", ttk.Entry(form, textvariable=self.continue_label_var)),
             ("放弃按钮文案", ttk.Entry(form, textvariable=self.dismiss_label_var)),
         ]:
@@ -816,6 +821,7 @@ class TwoSecondApp:
                     rule.process_name or Path(rule.process_path).name,
                     _format_duration(rule.delay_seconds),
                     _format_duration(rule.cooldown_seconds),
+                    _format_duration(rule.reintervention_seconds) if rule.reintervention_seconds > 0 else "关闭",
                     _format_rule_state(rule),
                 ),
             )
@@ -837,6 +843,7 @@ class TwoSecondApp:
         self.prompt_title_var.set(rule.prompt_title)
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
+        self.reintervention_var.set(str(rule.reintervention_seconds))
         self.continue_label_var.set(rule.continue_label)
         self.dismiss_label_var.set(rule.dismiss_label)
         self.enabled_var.set(rule.enabled)
@@ -854,6 +861,7 @@ class TwoSecondApp:
         self.prompt_title_var.set(DEFAULT_PROMPT_TITLE)
         self.delay_var.set(str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var.set(str(DEFAULT_COOLDOWN_SECONDS))
+        self.reintervention_var.set(str(DEFAULT_REINTERVENTION_SECONDS))
         self.continue_label_var.set(DEFAULT_CONTINUE_LABEL)
         self.dismiss_label_var.set(DEFAULT_DISMISS_LABEL)
         self.enabled_var.set(True)
@@ -890,6 +898,7 @@ class TwoSecondApp:
         self.prompt_title_var.set(rule.prompt_title)
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
+        self.reintervention_var.set(str(rule.reintervention_seconds))
         self.continue_label_var.set(rule.continue_label)
         self.dismiss_label_var.set(rule.dismiss_label)
         self.kill_on_dismiss_var.set(rule.kill_on_dismiss)
@@ -901,10 +910,11 @@ class TwoSecondApp:
         try:
             delay_seconds = int(self.delay_var.get().strip())
             cooldown_seconds = int(self.cooldown_var.get().strip())
+            reintervention_seconds = int(self.reintervention_var.get().strip())
         except ValueError as error:
-            raise ValueError("倒计时和冷却时间必须是整数。") from error
-        if delay_seconds < 0 or cooldown_seconds < 0:
-            raise ValueError("倒计时和冷却时间不能小于 0。")
+            raise ValueError("倒计时、冷却时间和再次提醒时间必须是整数。") from error
+        if delay_seconds < 0 or cooldown_seconds < 0 or reintervention_seconds < 0:
+            raise ValueError("倒计时、冷却时间和再次提醒时间不能小于 0。")
         process_name = self.process_name_var.get().strip()
         process_path = self.process_path_var.get().strip()
         if not process_name and not process_path:
@@ -921,6 +931,7 @@ class TwoSecondApp:
             dismiss_label=self.dismiss_label_var.get().strip() or DEFAULT_DISMISS_LABEL,
             delay_seconds=delay_seconds,
             cooldown_seconds=cooldown_seconds,
+            reintervention_seconds=reintervention_seconds,
             temporary_exception_until=_preserved_temporary_exception_until(
                 existing_rule,
                 process_name,
@@ -1055,6 +1066,16 @@ class TwoSecondApp:
         self.root.after(250, self._drain_process_events)
 
     def _refresh_active_session_status(self) -> None:
+        entries = self._engine.check_active_session(datetime.now())
+        if entries:
+            self.refresh_logs()
+            latest = entries[-1]
+            summary = self.log_store.summarize()
+            self.status_var.set(
+                f"已记录 {_format_decision_label(latest.decision, latest.terminated)}：{latest.process_name}"
+                + (f" | {_format_duration(latest.duration_seconds)}" if latest.duration_seconds else "")
+                + f" | {_format_today_receipt(summary)}"
+            )
         session = self._engine.active_session
         if session is None:
             self.active_session_var.set("当前没有正在记录的会话")

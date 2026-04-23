@@ -14,6 +14,7 @@ const val DEFAULT_CONTINUE_LABEL = "继续使用"
 const val DEFAULT_DISMISS_LABEL = "先不用"
 const val DEFAULT_DELAY_SECONDS = 8
 const val DEFAULT_COOLDOWN_SECONDS = 45
+const val DEFAULT_REINTERVENTION_SECONDS = 180
 const val UNCATEGORIZED_INTENTION_LABEL = "未分类"
 const val SESSION_OUTCOME_COMPLETED = "完成了"
 const val SESSION_OUTCOME_DRIFTED = "跑偏了"
@@ -33,6 +34,7 @@ data class RuleTemplate(
     val dismissLabel: String,
     val delaySeconds: Int,
     val cooldownSeconds: Int,
+    val reinterventionSeconds: Int = DEFAULT_REINTERVENTION_SECONDS,
     val dismissToHome: Boolean = true,
 )
 
@@ -46,6 +48,7 @@ val RULE_TEMPLATES = listOf(
         dismissLabel = "先不回复",
         delaySeconds = 8,
         cooldownSeconds = 45,
+        reinterventionSeconds = DEFAULT_REINTERVENTION_SECONDS,
         dismissToHome = true,
     ),
     RuleTemplate(
@@ -57,6 +60,7 @@ val RULE_TEMPLATES = listOf(
         dismissLabel = "稍后再处理",
         delaySeconds = 6,
         cooldownSeconds = 30,
+        reinterventionSeconds = DEFAULT_REINTERVENTION_SECONDS,
         dismissToHome = false,
     ),
     RuleTemplate(
@@ -68,6 +72,7 @@ val RULE_TEMPLATES = listOf(
         dismissLabel = "先不开",
         delaySeconds = 10,
         cooldownSeconds = 60,
+        reinterventionSeconds = DEFAULT_REINTERVENTION_SECONDS,
         dismissToHome = true,
     ),
     RuleTemplate(
@@ -79,6 +84,7 @@ val RULE_TEMPLATES = listOf(
         dismissLabel = "现在退出",
         delaySeconds = 12,
         cooldownSeconds = 90,
+        reinterventionSeconds = DEFAULT_REINTERVENTION_SECONDS,
         dismissToHome = true,
     ),
 )
@@ -101,6 +107,7 @@ fun applyRuleTemplate(rule: AppRule, templateId: String): AppRule {
         dismissLabel = template.dismissLabel,
         delaySeconds = template.delaySeconds,
         cooldownSeconds = template.cooldownSeconds,
+        reinterventionSeconds = template.reinterventionSeconds,
         dismissToHome = template.dismissToHome,
     )
 }
@@ -177,6 +184,7 @@ data class AppRule(
     val dismissLabel: String = DEFAULT_DISMISS_LABEL,
     val delaySeconds: Int = DEFAULT_DELAY_SECONDS,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
+    val reinterventionSeconds: Int = DEFAULT_REINTERVENTION_SECONDS,
     val temporaryExceptionUntil: String = "",
     val dismissToHome: Boolean = true,
     val enabled: Boolean = true,
@@ -224,6 +232,7 @@ data class ActiveUsageSession(
     val startedAt: Instant,
     val intention: String,
     val intentionCategory: String = "",
+    val nextReinterventionAt: Instant? = null,
 )
 
 data class InstalledApp(

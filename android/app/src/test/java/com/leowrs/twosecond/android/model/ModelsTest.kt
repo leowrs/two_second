@@ -50,6 +50,7 @@ class ModelsTest {
         assertEquals("看完就停", updated.continueLabel)
         assertEquals(12, updated.delaySeconds)
         assertEquals(90, updated.cooldownSeconds)
+        assertEquals(180, updated.reinterventionSeconds)
         assertTrue(updated.dismissToHome)
     }
 

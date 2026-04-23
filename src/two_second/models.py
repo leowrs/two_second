@@ -14,6 +14,7 @@ DEFAULT_CONTINUE_LABEL = "继续使用"
 DEFAULT_DISMISS_LABEL = "先不用"
 DEFAULT_DELAY_SECONDS = 8
 DEFAULT_COOLDOWN_SECONDS = 45
+DEFAULT_REINTERVENTION_SECONDS = 180
 SUPPORTED_INTENTION_CATEGORIES = (
     "回复消息",
     "处理工作",
@@ -54,6 +55,7 @@ class Rule:
     dismiss_label: str = DEFAULT_DISMISS_LABEL
     delay_seconds: int = DEFAULT_DELAY_SECONDS
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
+    reintervention_seconds: int = DEFAULT_REINTERVENTION_SECONDS
     temporary_exception_until: str = ""
     kill_on_dismiss: bool = True
     enabled: bool = True
@@ -75,6 +77,9 @@ class Rule:
             dismiss_label=str(kwargs.get("dismiss_label", DEFAULT_DISMISS_LABEL)),
             delay_seconds=int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
             cooldown_seconds=int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
+            reintervention_seconds=int(
+                kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
+            ),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
             kill_on_dismiss=bool(kwargs.get("kill_on_dismiss", True)),
             enabled=bool(kwargs.get("enabled", True)),
@@ -167,6 +172,7 @@ class ActiveUsageSession:
     started_at: datetime
     intention: str = ""
     intention_category: str = ""
+    next_reintervention_at: datetime | None = None
 
 
 @dataclass(slots=True)

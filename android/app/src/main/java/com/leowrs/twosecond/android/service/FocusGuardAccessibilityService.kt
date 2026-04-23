@@ -19,8 +19,10 @@ import com.leowrs.twosecond.android.model.progressiveDelaySeconds
 import com.leowrs.twosecond.android.model.toSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -39,6 +41,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     private var recentLogs: List<UsageLogEntry> = emptyList()
     private var currentForegroundPackage: String? = null
     private var activeSession: ActiveUsageSession? = null
+    private var reinterventionJob: Job? = null
     private var pendingRulePackageAfterReview: String? = null
     private var dailyTriggerDate: LocalDate? = null
     private val dailyTriggerCounts = mutableMapOf<String, Int>()
@@ -101,6 +104,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (::overlayController.isInitialized) {
             overlayController.dismissImmediate()
         }
+        reinterventionJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }
@@ -133,6 +137,10 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         val triggeredAt = Instant.now()
 
         if (decision == Decision.CONTINUE) {
+            if (continueActiveSessionAfterReintervention(intentionCategory, intention, triggeredAt)) {
+                return
+            }
+            val nextAt = nextReinterventionAt(rule, triggeredAt)
             activeSession = ActiveUsageSession(
                 rule = rule,
                 packageName = packageName,
@@ -141,10 +149,14 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 startedAt = triggeredAt,
                 intention = intention,
                 intentionCategory = intentionCategory,
+                nextReinterventionAt = nextAt,
             )
+            scheduleReinterventionCheck()
             return
         }
 
+        reinterventionJob?.cancel()
+        completeActiveSessionFromReinterventionIfNeeded(triggeredAt)
         val entry = buildDismissLogEntry(rule, packageName, appLabel, triggeredAt, intentionCategory, intention)
         scope.launch {
             store.appendLog(entry)
@@ -166,6 +178,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (session.packageName == nextPackageName) {
             return false
         }
+        reinterventionJob?.cancel()
         activeSession = null
 
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
@@ -189,6 +202,66 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             }
         }
         return true
+    }
+
+    private fun scheduleReinterventionCheck() {
+        reinterventionJob?.cancel()
+        val nextAt = activeSession?.nextReinterventionAt ?: return
+        val waitMillis = Duration.between(Instant.now(), nextAt).toMillis().coerceAtLeast(0)
+        reinterventionJob = scope.launch {
+            delay(waitMillis)
+            presentReinterventionIfStillActive()
+        }
+    }
+
+    private fun presentReinterventionIfStillActive() {
+        val session = activeSession ?: return
+        if (!session.packageName.equals(currentForegroundPackage, ignoreCase = true)) {
+            return
+        }
+        val now = Instant.now()
+        val triggerCountToday = nextTriggerCount(session.rule.id, now)
+        lastTriggeredAt[session.rule.id] = now
+        overlayController.show(
+            rule = session.rule,
+            appLabel = session.appLabel,
+            effectiveDelaySeconds = progressiveDelaySeconds(session.rule.delaySeconds, triggerCountToday),
+            triggerCountToday = triggerCountToday,
+        )
+    }
+
+    private fun continueActiveSessionAfterReintervention(
+        intentionCategory: String,
+        intention: String,
+        continuedAt: Instant,
+    ): Boolean {
+        val session = activeSession ?: return false
+        if (!session.packageName.equals(currentForegroundPackage, ignoreCase = true)) {
+            return false
+        }
+        activeSession = session.copy(
+            intention = intention,
+            intentionCategory = intentionCategory,
+            nextReinterventionAt = nextReinterventionAt(session.rule, continuedAt),
+        )
+        scheduleReinterventionCheck()
+        return true
+    }
+
+    private fun completeActiveSessionFromReinterventionIfNeeded(now: Instant) {
+        val session = activeSession ?: return
+        if (!session.packageName.equals(currentForegroundPackage, ignoreCase = true)) {
+            return
+        }
+        activeSession = null
+        val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
+        overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
+            val entry = buildCompletedSessionLogEntry(session, now, durationSeconds, outcome)
+            scope.launch {
+                store.appendLog(entry)
+                recentLogs = store.logsFlow.first()
+            }
+        }
     }
 
     private fun resolveAppLabel(packageName: String): String {
@@ -339,6 +412,13 @@ internal fun buildCompletedSessionLogEntry(
         usageEndedAt = endedAt.toString(),
         durationSeconds = durationSeconds,
     )
+}
+
+internal fun nextReinterventionAt(rule: AppRule, startedAt: Instant): Instant? {
+    if (rule.reinterventionSeconds <= 0) {
+        return null
+    }
+    return startedAt.plusSeconds(rule.reinterventionSeconds.toLong())
 }
 
 internal fun buildDailyTriggerCounts(

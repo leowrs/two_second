@@ -149,6 +149,102 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(gate.review_calls), 1)
         self.assertIsNone(engine.active_session)
 
+    def test_engine_presents_reintervention_for_long_active_session(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.CONTINUE,
+                intention="继续回复这一条",
+                intention_category="回复消息",
+            )
+        )
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=FakeController())
+        engine.update_rules(
+            [
+                Rule.create(
+                    name="Feishu",
+                    process_name="Feishu.exe",
+                    cooldown_seconds=0,
+                    reintervention_seconds=180,
+                )
+            ]
+        )
+
+        start = datetime(2026, 4, 21, 11, 0, 0)
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = start
+            engine.handle_event(
+                MonitorEvent(
+                    kind=MonitorEventKind.FOREGROUND,
+                    process=ProcessInfo(pid=100, name="Feishu.exe"),
+                    occurred_at=start,
+                )
+            )
+        self.assertEqual(len(gate.calls), 1)
+
+        early_entries = engine.check_active_session(start + timedelta(seconds=179))
+        self.assertEqual(early_entries, [])
+        self.assertEqual(len(gate.calls), 1)
+
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = start + timedelta(seconds=181)
+            entries = engine.check_active_session(start + timedelta(seconds=180))
+
+        self.assertEqual(entries, [])
+        self.assertEqual(len(gate.calls), 2)
+        self.assertIsNotNone(engine.active_session)
+        assert engine.active_session is not None
+        self.assertEqual(engine.active_session.intention, "继续回复这一条")
+        self.assertEqual(
+            engine.active_session.next_reintervention_at,
+            start + timedelta(seconds=361),
+        )
+
+    def test_engine_reintervention_dismiss_logs_session_and_dismisses_process(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.CONTINUE,
+                intention="回一条消息",
+                intention_category="回复消息",
+            ),
+            review_outcome="完成了",
+        )
+        controller = FakeController()
+        rule = Rule.create(
+            name="Feishu",
+            process_name="Feishu.exe",
+            cooldown_seconds=0,
+            reintervention_seconds=60,
+        )
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=controller)
+        engine.update_rules([rule])
+
+        start = datetime(2026, 4, 21, 11, 0, 0)
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = start
+            engine.handle_event(
+                MonitorEvent(
+                    kind=MonitorEventKind.FOREGROUND,
+                    process=ProcessInfo(pid=100, name="Feishu.exe"),
+                    occurred_at=start,
+                )
+            )
+
+        gate.response = InterventionResponse(
+            decision=Decision.DISMISS,
+            intention="不继续了",
+            intention_category="无聊/拖延",
+        )
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = start + timedelta(seconds=65)
+            entries = engine.check_active_session(start + timedelta(seconds=60))
+
+        self.assertEqual([entry.decision for entry in entries], ["continue", "dismiss"])
+        self.assertEqual(entries[0].duration_seconds, 65)
+        self.assertEqual(entries[0].session_outcome, "完成了")
+        self.assertEqual(entries[1].intention, "不继续了")
+        self.assertEqual(controller.terminated, [100])
+        self.assertIsNone(engine.active_session)
+
     def test_engine_skips_rule_during_temporary_exception_window(self) -> None:
         gate = RecordingGate(
             InterventionResponse(

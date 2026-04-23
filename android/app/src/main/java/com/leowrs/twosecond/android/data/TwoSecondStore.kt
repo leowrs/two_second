@@ -15,6 +15,7 @@ import com.leowrs.twosecond.android.model.DEFAULT_DELAY_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_DISMISS_LABEL
 import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_BODY
 import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_TITLE
+import com.leowrs.twosecond.android.model.DEFAULT_REINTERVENTION_SECONDS
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -142,6 +143,10 @@ internal fun parseRules(raw: String?): List<AppRule> {
                         dismissLabel = jsonObject.stringOrEmpty("dismissLabel").ifBlank { DEFAULT_DISMISS_LABEL },
                         delaySeconds = jsonObject.intOrDefault("delaySeconds", DEFAULT_DELAY_SECONDS),
                         cooldownSeconds = jsonObject.intOrDefault("cooldownSeconds", DEFAULT_COOLDOWN_SECONDS),
+                        reinterventionSeconds = jsonObject.intOrDefault(
+                            "reinterventionSeconds",
+                            DEFAULT_REINTERVENTION_SECONDS,
+                        ),
                         temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
                         dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
                         enabled = jsonObject.booleanOrDefault("enabled", true),
@@ -166,6 +171,7 @@ internal fun encodeRules(rules: List<AppRule>): String {
                     put("dismissLabel", JsonPrimitive(rule.dismissLabel))
                     put("delaySeconds", JsonPrimitive(rule.delaySeconds))
                     put("cooldownSeconds", JsonPrimitive(rule.cooldownSeconds))
+                    put("reinterventionSeconds", JsonPrimitive(rule.reinterventionSeconds))
                     put("temporaryExceptionUntil", JsonPrimitive(rule.temporaryExceptionUntil))
                     put("dismissToHome", JsonPrimitive(rule.dismissToHome))
                     put("enabled", JsonPrimitive(rule.enabled))
