@@ -4,6 +4,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -239,6 +240,8 @@ data class AppRule(
     val delaySeconds: Int = DEFAULT_DELAY_SECONDS,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
     val reinterventionSeconds: Int = DEFAULT_REINTERVENTION_SECONDS,
+    val activeStartTime: String = "",
+    val activeEndTime: String = "",
     val temporaryExceptionUntil: String = "",
     val dismissToHome: Boolean = true,
     val enabled: Boolean = true,
@@ -252,6 +255,14 @@ data class AppRule(
         return until.isAfter(now)
     }
 
+    fun isActiveAt(now: Instant, zoneId: ZoneId = ZoneId.systemDefault()): Boolean {
+        return isWithinActiveWindow(
+            startText = activeStartTime,
+            endText = activeEndTime,
+            current = now.atZone(zoneId).toLocalTime(),
+        )
+    }
+
     companion object {
         fun defaultForApp(packageName: String, appLabel: String): AppRule {
             return AppRule(
@@ -260,6 +271,19 @@ data class AppRule(
             )
         }
     }
+}
+
+fun isWithinActiveWindow(startText: String, endText: String, current: LocalTime): Boolean {
+    val start = localTimeOrNull(startText) ?: return true
+    val end = localTimeOrNull(endText) ?: return true
+    val currentMinute = current.withSecond(0).withNano(0)
+    if (start == end) {
+        return true
+    }
+    if (start.isBefore(end)) {
+        return !currentMinute.isBefore(start) && currentMinute.isBefore(end)
+    }
+    return !currentMinute.isBefore(start) || currentMinute.isBefore(end)
 }
 
 data class UsageLogEntry(
@@ -545,6 +569,14 @@ private fun UsageLogEntry.trackedSecondsForDate(targetDate: LocalDate): Int {
 private fun instantOrNull(value: String): Instant? {
     return try {
         Instant.parse(value)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun localTimeOrNull(value: String): LocalTime? {
+    return try {
+        LocalTime.parse(value.trim()).withSecond(0).withNano(0)
     } catch (_: Exception) {
         null
     }

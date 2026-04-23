@@ -79,6 +79,23 @@ def _format_rule_state(rule: Rule) -> str:
     return "是"
 
 
+def _format_active_window(rule: Rule) -> str:
+    if not rule.active_start_time or not rule.active_end_time:
+        return "全天"
+    return f"{rule.active_start_time}-{rule.active_end_time}"
+
+
+def _is_valid_time_text(value: str) -> bool:
+    parts = value.strip().split(":")
+    if len(parts) != 2 or len(parts[0]) != 2 or len(parts[1]) != 2:
+        return False
+    if not parts[0].isdigit() or not parts[1].isdigit():
+        return False
+    hour = int(parts[0])
+    minute = int(parts[1])
+    return 0 <= hour <= 23 and 0 <= minute <= 59
+
+
 def _normalize_rule_target(process_name: str, process_path: str) -> tuple[str, str]:
     normalized_path = process_path.strip().replace("/", "\\").lower()
     normalized_name = process_name.strip().lower() or Path(process_path).name.strip().lower()
@@ -694,7 +711,7 @@ class TwoSecondApp:
 
         self.rule_table = ttk.Treeview(
             rules_tab,
-            columns=("name", "process", "delay", "cooldown", "reintervention", "enabled"),
+            columns=("name", "process", "delay", "cooldown", "reintervention", "active_window", "enabled"),
             show="headings",
             height=16,
         )
@@ -703,12 +720,14 @@ class TwoSecondApp:
         self.rule_table.heading("delay", text="倒计时")
         self.rule_table.heading("cooldown", text="冷却时间")
         self.rule_table.heading("reintervention", text="再次提醒")
+        self.rule_table.heading("active_window", text="生效时段")
         self.rule_table.heading("enabled", text="启用")
         self.rule_table.column("name", width=200)
         self.rule_table.column("process", width=260)
         self.rule_table.column("delay", width=80, anchor="center")
         self.rule_table.column("cooldown", width=100, anchor="center")
         self.rule_table.column("reintervention", width=100, anchor="center")
+        self.rule_table.column("active_window", width=120, anchor="center")
         self.rule_table.column("enabled", width=80, anchor="center")
         self.rule_table.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
         self.rule_table.bind("<<TreeviewSelect>>", self._load_selected_rule)
@@ -724,6 +743,8 @@ class TwoSecondApp:
         self.delay_var = tk.StringVar(value=str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var = tk.StringVar(value=str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var = tk.StringVar(value=str(DEFAULT_REINTERVENTION_SECONDS))
+        self.active_start_time_var = tk.StringVar()
+        self.active_end_time_var = tk.StringVar()
         self.continue_label_var = tk.StringVar(value=DEFAULT_CONTINUE_LABEL)
         self.dismiss_label_var = tk.StringVar(value=DEFAULT_DISMISS_LABEL)
         self.template_var = tk.StringVar()
@@ -751,6 +772,8 @@ class TwoSecondApp:
             ("倒计时（秒）", ttk.Entry(form, textvariable=self.delay_var)),
             ("冷却时间（秒）", ttk.Entry(form, textvariable=self.cooldown_var)),
             ("再次提醒（秒，0为关闭）", ttk.Entry(form, textvariable=self.reintervention_var)),
+            ("启用开始（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_start_time_var)),
+            ("启用结束（HH:MM，可空）", ttk.Entry(form, textvariable=self.active_end_time_var)),
             ("继续按钮文案", ttk.Entry(form, textvariable=self.continue_label_var)),
             ("放弃按钮文案", ttk.Entry(form, textvariable=self.dismiss_label_var)),
         ]:
@@ -838,6 +861,7 @@ class TwoSecondApp:
                     _format_duration(rule.delay_seconds),
                     _format_duration(rule.cooldown_seconds),
                     _format_duration(rule.reintervention_seconds) if rule.reintervention_seconds > 0 else "关闭",
+                    _format_active_window(rule),
                     _format_rule_state(rule),
                 ),
             )
@@ -860,6 +884,8 @@ class TwoSecondApp:
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
+        self.active_start_time_var.set(rule.active_start_time)
+        self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
         self.dismiss_label_var.set(rule.dismiss_label)
         self.enabled_var.set(rule.enabled)
@@ -878,6 +904,8 @@ class TwoSecondApp:
         self.delay_var.set(str(DEFAULT_DELAY_SECONDS))
         self.cooldown_var.set(str(DEFAULT_COOLDOWN_SECONDS))
         self.reintervention_var.set(str(DEFAULT_REINTERVENTION_SECONDS))
+        self.active_start_time_var.set("")
+        self.active_end_time_var.set("")
         self.continue_label_var.set(DEFAULT_CONTINUE_LABEL)
         self.dismiss_label_var.set(DEFAULT_DISMISS_LABEL)
         self.enabled_var.set(True)
@@ -936,6 +964,8 @@ class TwoSecondApp:
                 name=self.name_var.get().strip() or "模板预览",
                 process_name=self.process_name_var.get().strip(),
                 process_path=self.process_path_var.get().strip(),
+                active_start_time=self.active_start_time_var.get().strip(),
+                active_end_time=self.active_end_time_var.get().strip(),
             ),
             template.id,
         )
@@ -943,6 +973,8 @@ class TwoSecondApp:
         self.delay_var.set(str(rule.delay_seconds))
         self.cooldown_var.set(str(rule.cooldown_seconds))
         self.reintervention_var.set(str(rule.reintervention_seconds))
+        self.active_start_time_var.set(rule.active_start_time)
+        self.active_end_time_var.set(rule.active_end_time)
         self.continue_label_var.set(rule.continue_label)
         self.dismiss_label_var.set(rule.dismiss_label)
         self.kill_on_dismiss_var.set(rule.kill_on_dismiss)
@@ -959,6 +991,14 @@ class TwoSecondApp:
             raise ValueError("倒计时、冷却时间和再次提醒时间必须是整数。") from error
         if delay_seconds < 0 or cooldown_seconds < 0 or reintervention_seconds < 0:
             raise ValueError("倒计时、冷却时间和再次提醒时间不能小于 0。")
+        active_start_time = self.active_start_time_var.get().strip()
+        active_end_time = self.active_end_time_var.get().strip()
+        if bool(active_start_time) != bool(active_end_time):
+            raise ValueError("启用开始和启用结束必须同时填写，或同时留空。")
+        if active_start_time and (
+            not _is_valid_time_text(active_start_time) or not _is_valid_time_text(active_end_time)
+        ):
+            raise ValueError("启用时段必须使用 HH:MM 格式，例如 09:00。")
         process_name = self.process_name_var.get().strip()
         process_path = self.process_path_var.get().strip()
         if not process_name and not process_path:
@@ -976,6 +1016,8 @@ class TwoSecondApp:
             delay_seconds=delay_seconds,
             cooldown_seconds=cooldown_seconds,
             reintervention_seconds=reintervention_seconds,
+            active_start_time=active_start_time,
+            active_end_time=active_end_time,
             temporary_exception_until=_preserved_temporary_exception_until(
                 existing_rule,
                 process_name,

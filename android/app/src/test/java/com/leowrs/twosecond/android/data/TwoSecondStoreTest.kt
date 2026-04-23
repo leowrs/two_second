@@ -156,4 +156,39 @@ class TwoSecondStoreTest {
             ).single().reinterventionSeconds,
         )
     }
+
+    @Test
+    fun encode_rules_persists_active_time_window_and_defaults_old_rows() {
+        val encoded = encodeRules(
+            listOf(
+                AppRule(
+                    id = "rule-4",
+                    name = "抖音",
+                    packageName = "com.ss.android.ugc.aweme",
+                    activeStartTime = "22:00",
+                    activeEndTime = "07:00",
+                ),
+            ),
+        )
+
+        val parsed = parseRules(encoded).single()
+
+        assertTrue(encoded.contains("\"activeStartTime\":\"22:00\""))
+        assertEquals("22:00", parsed.activeStartTime)
+        assertEquals("07:00", parsed.activeEndTime)
+        assertEquals(
+            "",
+            parseRules(
+                """
+                [
+                  {
+                    "id":"rule-5",
+                    "name":"微信",
+                    "packageName":"com.tencent.mm"
+                  }
+                ]
+                """.trimIndent(),
+            ).single().activeStartTime,
+        )
+    }
 }

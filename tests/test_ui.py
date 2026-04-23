@@ -11,6 +11,7 @@ from two_second.ui import (
     _format_today_receipt,
     _format_target_effectiveness,
     _first_success_prefill_values,
+    _is_valid_time_text,
     _preserved_temporary_exception_until,
 )
 
@@ -248,6 +249,13 @@ class UiFormattingTests(unittest.TestCase):
         self.assertEqual(values["name"], "Feishu")
         self.assertEqual(values["process_name"], "Feishu.exe")
         self.assertEqual(values["process_path"], "D:\\Apps\\Feishu\\Feishu.exe")
+
+    def test_is_valid_time_text_requires_hh_mm(self) -> None:
+        self.assertTrue(_is_valid_time_text("09:00"))
+        self.assertTrue(_is_valid_time_text("23:59"))
+        self.assertFalse(_is_valid_time_text("9:00"))
+        self.assertFalse(_is_valid_time_text("24:00"))
+        self.assertFalse(_is_valid_time_text("09:60"))
 
 
 if __name__ == "__main__":

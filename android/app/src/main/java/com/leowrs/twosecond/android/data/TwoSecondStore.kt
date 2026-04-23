@@ -153,6 +153,8 @@ internal fun parseRules(raw: String?): List<AppRule> {
                             "reinterventionSeconds",
                             DEFAULT_REINTERVENTION_SECONDS,
                         ),
+                        activeStartTime = jsonObject.stringOrEmpty("activeStartTime"),
+                        activeEndTime = jsonObject.stringOrEmpty("activeEndTime"),
                         temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
                         dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
                         enabled = jsonObject.booleanOrDefault("enabled", true),
@@ -178,6 +180,8 @@ internal fun encodeRules(rules: List<AppRule>): String {
                     put("delaySeconds", JsonPrimitive(rule.delaySeconds))
                     put("cooldownSeconds", JsonPrimitive(rule.cooldownSeconds))
                     put("reinterventionSeconds", JsonPrimitive(rule.reinterventionSeconds))
+                    put("activeStartTime", JsonPrimitive(rule.activeStartTime))
+                    put("activeEndTime", JsonPrimitive(rule.activeEndTime))
                     put("temporaryExceptionUntil", JsonPrimitive(rule.temporaryExceptionUntil))
                     put("dismissToHome", JsonPrimitive(rule.dismissToHome))
                     put("enabled", JsonPrimitive(rule.enabled))

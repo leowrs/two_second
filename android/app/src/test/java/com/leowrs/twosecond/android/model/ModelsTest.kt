@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 class ModelsTest {
@@ -71,6 +72,16 @@ class ModelsTest {
         assertEquals("tv.danmaku.bili", rules.single().packageName)
         assertEquals("别直接刷下去", rules.single().promptTitle)
         assertEquals("看完就停", rules.single().continueLabel)
+    }
+
+    @Test
+    fun active_window_supports_daytime_cross_midnight_and_blank_values() {
+        assertTrue(isWithinActiveWindow("09:00", "18:00", LocalTime.of(9, 0)))
+        assertFalse(isWithinActiveWindow("09:00", "18:00", LocalTime.of(18, 0)))
+        assertTrue(isWithinActiveWindow("22:00", "07:00", LocalTime.of(23, 30)))
+        assertTrue(isWithinActiveWindow("22:00", "07:00", LocalTime.of(6, 59)))
+        assertFalse(isWithinActiveWindow("22:00", "07:00", LocalTime.of(12, 0)))
+        assertTrue(isWithinActiveWindow("", "", LocalTime.of(12, 0)))
     }
 
     @Test

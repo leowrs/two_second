@@ -161,7 +161,11 @@ class InterventionEngine:
 
     def _find_matching_rule(self, process: ProcessInfo, now: datetime) -> Rule | None:
         for rule in self._rules:
-            if rule.matches(process.name, process.exe_path) and not rule.has_active_temporary_exception(now):
+            if (
+                rule.matches(process.name, process.exe_path)
+                and rule.is_active_at(now)
+                and not rule.has_active_temporary_exception(now)
+            ):
                 return rule
         return None
 

@@ -537,6 +537,7 @@ private fun RuleCard(
                     if (rule.reinterventionSeconds > 0) "再次提醒 ${formatDuration(rule.reinterventionSeconds)}"
                     else "再次提醒关闭"
                 )
+                SummaryChip(activeWindowLabel(rule.activeStartTime, rule.activeEndTime))
                 SummaryChip(if (rule.dismissToHome) "放弃返回桌面" else "仅记录放弃")
                 if (rule.hasActiveTemporaryException(java.time.Instant.now())) {
                     SummaryChip("放行到 ${formatTimestamp(rule.temporaryExceptionUntil)}")
@@ -686,6 +687,8 @@ private fun RuleEditorDialog(
     var reinterventionText by rememberSaveable(initialRule.id) {
         mutableStateOf(initialRule.reinterventionSeconds.toString())
     }
+    var activeStartTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeStartTime) }
+    var activeEndTime by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.activeEndTime) }
     var dismissToHome by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.dismissToHome) }
     var enabled by rememberSaveable(initialRule.id) { mutableStateOf(initialRule.enabled) }
     var errorText by rememberSaveable(initialRule.id) { mutableStateOf("") }
@@ -709,6 +712,16 @@ private fun RuleEditorDialog(
                         errorText = "倒计时、冷却时间和再次提醒必须是大于等于 0 的整数。"
                         return@Button
                     }
+                    val activeStart = activeStartTime.trim()
+                    val activeEnd = activeEndTime.trim()
+                    if (activeStart.isBlank() != activeEnd.isBlank()) {
+                        errorText = "启用开始和启用结束必须同时填写，或同时留空。"
+                        return@Button
+                    }
+                    if (activeStart.isNotBlank() && (!isClockTimeText(activeStart) || !isClockTimeText(activeEnd))) {
+                        errorText = "启用时段必须使用 HH:MM 格式，例如 09:00。"
+                        return@Button
+                    }
                     onConfirm(
                         initialRule.copy(
                             name = name.trim(),
@@ -719,6 +732,8 @@ private fun RuleEditorDialog(
                             delaySeconds = delay,
                             cooldownSeconds = cooldown,
                             reinterventionSeconds = reintervention,
+                            activeStartTime = activeStart,
+                            activeEndTime = activeEnd,
                             dismissToHome = dismissToHome,
                             enabled = enabled,
                         ),
@@ -768,6 +783,8 @@ private fun RuleEditorDialog(
                                         cooldownSeconds = cooldownText.toIntOrNull() ?: initialRule.cooldownSeconds,
                                         reinterventionSeconds = reinterventionText.toIntOrNull()
                                             ?: initialRule.reinterventionSeconds,
+                                        activeStartTime = activeStartTime,
+                                        activeEndTime = activeEndTime,
                                         dismissToHome = dismissToHome,
                                         enabled = enabled,
                                     ),
@@ -780,6 +797,8 @@ private fun RuleEditorDialog(
                                 delayText = updated.delaySeconds.toString()
                                 cooldownText = updated.cooldownSeconds.toString()
                                 reinterventionText = updated.reinterventionSeconds.toString()
+                                activeStartTime = updated.activeStartTime
+                                activeEndTime = updated.activeEndTime
                                 dismissToHome = updated.dismissToHome
                             },
                             label = { Text(template.label) },
@@ -829,6 +848,22 @@ private fun RuleEditorDialog(
                     supportingText = { Text("继续使用后仍停留在该应用，超过这个时间会再次提醒；填 0 关闭。") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = activeStartTime,
+                        onValueChange = { activeStartTime = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("启用开始") },
+                        supportingText = { Text("HH:MM，可空") },
+                    )
+                    OutlinedTextField(
+                        value = activeEndTime,
+                        onValueChange = { activeEndTime = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("启用结束") },
+                        supportingText = { Text("可跨午夜") },
+                    )
+                }
                 OutlinedTextField(
                     value = continueLabel,
                     onValueChange = { continueLabel = it },
@@ -859,6 +894,24 @@ private fun RuleEditorDialog(
             }
         },
     )
+}
+
+private fun activeWindowLabel(start: String, end: String): String {
+    return if (start.isBlank() || end.isBlank()) {
+        "全天生效"
+    } else {
+        "$start-$end 生效"
+    }
+}
+
+private fun isClockTimeText(value: String): Boolean {
+    val parts = value.split(":")
+    if (parts.size != 2 || parts[0].length != 2 || parts[1].length != 2) {
+        return false
+    }
+    val hour = parts[0].toIntOrNull() ?: return false
+    val minute = parts[1].toIntOrNull() ?: return false
+    return hour in 0..23 && minute in 0..59
 }
 
 @Composable

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -56,6 +56,8 @@ class Rule:
     delay_seconds: int = DEFAULT_DELAY_SECONDS
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
     reintervention_seconds: int = DEFAULT_REINTERVENTION_SECONDS
+    active_start_time: str = ""
+    active_end_time: str = ""
     temporary_exception_until: str = ""
     kill_on_dismiss: bool = True
     enabled: bool = True
@@ -80,6 +82,8 @@ class Rule:
             reintervention_seconds=int(
                 kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
             ),
+            active_start_time=str(kwargs.get("active_start_time", "")).strip(),
+            active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
             kill_on_dismiss=bool(kwargs.get("kill_on_dismiss", True)),
             enabled=bool(kwargs.get("enabled", True)),
@@ -104,6 +108,9 @@ class Rule:
     def has_active_temporary_exception(self, now: datetime) -> bool:
         until = _parse_rule_datetime(self.temporary_exception_until)
         return until is not None and until > now
+
+    def is_active_at(self, now: datetime) -> bool:
+        return _is_within_active_window(self.active_start_time, self.active_end_time, now.time())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -139,6 +146,30 @@ def _parse_rule_datetime(value: str) -> datetime | None:
     if parsed.tzinfo is not None:
         parsed = parsed.astimezone().replace(tzinfo=None)
     return parsed
+
+
+def _parse_rule_time(value: str) -> time | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = time.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.replace(second=0, microsecond=0)
+
+
+def _is_within_active_window(start_text: str, end_text: str, current: time) -> bool:
+    start = _parse_rule_time(start_text)
+    end = _parse_rule_time(end_text)
+    if start is None or end is None:
+        return True
+    current_minute = current.replace(second=0, microsecond=0)
+    if start == end:
+        return True
+    if start < end:
+        return start <= current_minute < end
+    return current_minute >= start or current_minute < end
 
 
 @dataclass(slots=True)

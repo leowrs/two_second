@@ -284,6 +284,58 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(allowed_entries), 1)
         self.assertEqual(len(gate.calls), 1)
 
+    def test_engine_skips_rule_outside_active_time_window(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.DISMISS,
+                intention="",
+                intention_category="看通知",
+            )
+        )
+        engine = InterventionEngine(gate=gate, log_store=self.log_store, process_controller=FakeController())
+        engine.update_rules(
+            [
+                Rule.create(
+                    name="微信",
+                    process_name="WeChat.exe",
+                    cooldown_seconds=0,
+                    active_start_time="09:00",
+                    active_end_time="18:00",
+                )
+            ]
+        )
+
+        blocked_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=88, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 8, 59, 0),
+            )
+        )
+        allowed_entries = engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=89, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 9, 0, 0),
+            )
+        )
+
+        self.assertEqual(blocked_entries, [])
+        self.assertEqual(len(allowed_entries), 1)
+        self.assertEqual(len(gate.calls), 1)
+
+    def test_rule_active_window_supports_cross_midnight(self) -> None:
+        rule = Rule.create(
+            name="短视频",
+            process_name="Douyin.exe",
+            active_start_time="22:00",
+            active_end_time="07:00",
+        )
+
+        self.assertTrue(rule.is_active_at(datetime(2026, 4, 21, 23, 30, 0)))
+        self.assertTrue(rule.is_active_at(datetime(2026, 4, 22, 6, 59, 0)))
+        self.assertFalse(rule.is_active_at(datetime(2026, 4, 22, 12, 0, 0)))
+
     def test_engine_progressively_increases_delay_for_repeat_triggers_same_day(self) -> None:
         gate = RecordingGate(
             InterventionResponse(

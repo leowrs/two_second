@@ -111,6 +111,9 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     private fun presentInterventionForPackage(packageName: String, now: Instant) {
         val rule = rules.firstOrNull { it.matches(packageName) } ?: return
+        if (!rule.isActiveAt(now)) {
+            return
+        }
         if (rule.hasActiveTemporaryException(now)) {
             return
         }
