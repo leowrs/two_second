@@ -23,6 +23,7 @@ class RuleTemplateTests(unittest.TestCase):
         self.assertEqual(updated.continue_label, "看完就停")
         self.assertEqual(updated.delay_seconds, 12)
         self.assertEqual(updated.cooldown_seconds, 90)
+        self.assertEqual(updated.reintervention_seconds, 180)
         self.assertTrue(updated.kill_on_dismiss)
 
     def test_unknown_rule_template_keeps_rule_unchanged(self) -> None:

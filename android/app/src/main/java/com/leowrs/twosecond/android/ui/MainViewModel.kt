@@ -61,6 +61,15 @@ class MainViewModel(
         }
     }
 
+    fun saveRules(rules: List<AppRule>) {
+        if (rules.isEmpty()) {
+            return
+        }
+        viewModelScope.launch {
+            store.upsertRules(rules)
+        }
+    }
+
     fun deleteRule(ruleId: String) {
         viewModelScope.launch {
             store.deleteRule(ruleId)

@@ -33,6 +33,7 @@ from .models import (
 )
 from .monitor import ForegroundWindowMonitor, ProcessMonitor
 from .process_control import PsutilProcessController
+from .rule_packs import DEFAULT_RULE_PACK_ID, RULE_PACKS, build_rule_pack_rules
 from .rule_templates import RULE_TEMPLATES, apply_rule_template, find_rule_template_by_label
 
 
@@ -680,6 +681,10 @@ class TwoSecondApp:
         toolbar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
         ttk.Button(toolbar, text="新建规则", command=self.clear_form).pack(side="left")
         ttk.Button(toolbar, text="首次设置向导", command=self.start_first_success_flow).pack(side="left", padx=(8, 0))
+        ttk.Button(toolbar, text="添加默认规则包", command=self.add_default_rule_pack).pack(
+            side="left",
+            padx=(8, 0),
+        )
         ttk.Button(toolbar, text="保存规则", command=self.save_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="删除规则", command=self.delete_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="临时放行15分钟", command=self.snooze_rule).pack(side="left", padx=(8, 0))
@@ -907,6 +912,19 @@ class TwoSecondApp:
         self.process_name_var.set(values["process_name"])
         self.process_path_var.set(values["process_path"])
         self.status_var.set("已填好首条规则。保存后，切到这个应用即可体验第一次拦截。")
+
+    def add_default_rule_pack(self) -> None:
+        new_rules = build_rule_pack_rules(DEFAULT_RULE_PACK_ID, self.rules)
+        pack = next(item for item in RULE_PACKS if item.id == DEFAULT_RULE_PACK_ID)
+        if not new_rules:
+            self.status_var.set(f"{pack.label} 已经添加过，无需重复添加。")
+            return
+        self.rules.extend(new_rules)
+        self.config_store.save(self.rules)
+        self._refresh_rule_table()
+        self.rule_table.selection_set(new_rules[0].id)
+        self.selected_rule_id = new_rules[0].id
+        self.status_var.set(f"已添加 {pack.label}：{len(new_rules)} 条规则。")
 
     def apply_selected_template(self) -> None:
         template = find_rule_template_by_label(self.template_var.get())

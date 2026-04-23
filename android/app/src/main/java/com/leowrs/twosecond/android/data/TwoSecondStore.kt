@@ -64,13 +64,19 @@ class TwoSecondStore private constructor(
     }
 
     suspend fun upsertRule(rule: AppRule) {
+        upsertRules(listOf(rule))
+    }
+
+    suspend fun upsertRules(rules: List<AppRule>) {
         dataStore.edit { preferences ->
             val current = parseRules(preferences[RULES_JSON_KEY]).toMutableList()
-            val index = current.indexOfFirst { it.id == rule.id }
-            if (index >= 0) {
-                current[index] = rule
-            } else {
-                current += rule
+            rules.forEach { rule ->
+                val index = current.indexOfFirst { it.id == rule.id }
+                if (index >= 0) {
+                    current[index] = rule
+                } else {
+                    current += rule
+                }
             }
             preferences[RULES_JSON_KEY] = encodeRules(current)
         }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .models import Rule
+from .models import DEFAULT_REINTERVENTION_SECONDS, Rule
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,7 @@ class RuleTemplate:
     dismiss_label: str
     delay_seconds: int
     cooldown_seconds: int
+    reintervention_seconds: int = DEFAULT_REINTERVENTION_SECONDS
     kill_on_dismiss: bool = True
 
 
@@ -87,6 +88,7 @@ def apply_rule_template(rule: Rule, template_id: str) -> Rule:
             "dismiss_label": template.dismiss_label,
             "delay_seconds": template.delay_seconds,
             "cooldown_seconds": template.cooldown_seconds,
+            "reintervention_seconds": template.reintervention_seconds,
             "kill_on_dismiss": template.kill_on_dismiss,
         }
     )

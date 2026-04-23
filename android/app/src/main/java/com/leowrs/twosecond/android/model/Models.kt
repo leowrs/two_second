@@ -38,6 +38,19 @@ data class RuleTemplate(
     val dismissToHome: Boolean = true,
 )
 
+data class RulePackItem(
+    val appLabel: String,
+    val packageName: String,
+    val templateId: String,
+)
+
+data class RulePack(
+    val id: String,
+    val label: String,
+    val description: String,
+    val items: List<RulePackItem>,
+)
+
 val RULE_TEMPLATES = listOf(
     RuleTemplate(
         id = "chat-reply",
@@ -89,6 +102,24 @@ val RULE_TEMPLATES = listOf(
     ),
 )
 
+const val DEFAULT_RULE_PACK_ID = "focus-starter"
+
+val RULE_PACKS = listOf(
+    RulePack(
+        id = DEFAULT_RULE_PACK_ID,
+        label = "常用分心应用包",
+        description = "自动匹配本机已安装的聊天、工作、资料检索和短视频类应用。",
+        items = listOf(
+            RulePackItem(appLabel = "微信", packageName = "com.tencent.mm", templateId = "chat-reply"),
+            RulePackItem(appLabel = "飞书", packageName = "com.ss.android.lark", templateId = "work-checkin"),
+            RulePackItem(appLabel = "知乎", packageName = "com.zhihu.android", templateId = "research-browse"),
+            RulePackItem(appLabel = "哔哩哔哩", packageName = "tv.danmaku.bili", templateId = "short-video"),
+            RulePackItem(appLabel = "抖音", packageName = "com.ss.android.ugc.aweme", templateId = "short-video"),
+            RulePackItem(appLabel = "小红书", packageName = "com.xingin.xhs", templateId = "short-video"),
+        ),
+    ),
+)
+
 fun progressiveDelaySeconds(baseDelaySeconds: Int, triggerCountToday: Int): Int {
     val safeBaseDelay = maxOf(baseDelaySeconds, 0)
     if (triggerCountToday <= 1) {
@@ -110,6 +141,29 @@ fun applyRuleTemplate(rule: AppRule, templateId: String): AppRule {
         reinterventionSeconds = template.reinterventionSeconds,
         dismissToHome = template.dismissToHome,
     )
+}
+
+fun buildRulePackRules(
+    packId: String,
+    installedApps: List<InstalledApp>,
+    existingRules: List<AppRule>,
+): List<AppRule> {
+    val pack = RULE_PACKS.firstOrNull { it.id == packId } ?: return emptyList()
+    val installedByPackage = installedApps.associateBy { it.packageName.lowercase() }
+    val existingPackages = existingRules.map { it.packageName.lowercase() }.toSet()
+    return pack.items.mapNotNull { item ->
+        val installed = installedByPackage[item.packageName.lowercase()] ?: return@mapNotNull null
+        if (installed.packageName.lowercase() in existingPackages) {
+            return@mapNotNull null
+        }
+        applyRuleTemplate(
+            AppRule.defaultForApp(
+                packageName = installed.packageName,
+                appLabel = installed.label.ifBlank { item.appLabel },
+            ),
+            item.templateId,
+        )
+    }
 }
 
 fun calculateBalanceScore(

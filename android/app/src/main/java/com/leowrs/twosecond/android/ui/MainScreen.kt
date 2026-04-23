@@ -56,12 +56,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.AppSummary
+import com.leowrs.twosecond.android.model.DEFAULT_RULE_PACK_ID
 import com.leowrs.twosecond.android.model.InstalledApp
 import com.leowrs.twosecond.android.model.IntentionCategories
 import com.leowrs.twosecond.android.model.MainUiState
+import com.leowrs.twosecond.android.model.RULE_PACKS
 import com.leowrs.twosecond.android.model.RULE_TEMPLATES
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import com.leowrs.twosecond.android.model.applyRuleTemplate
+import com.leowrs.twosecond.android.model.buildRulePackRules
 import com.leowrs.twosecond.android.model.formatDuration
 import com.leowrs.twosecond.android.model.formatTimestamp
 
@@ -70,6 +73,7 @@ import com.leowrs.twosecond.android.model.formatTimestamp
 fun MainScreen(
     uiState: MainUiState,
     onSaveRule: (AppRule) -> Unit,
+    onSaveRules: (List<AppRule>) -> Unit,
     onDeleteRule: (String) -> Unit,
     onSnoozeRule: (String) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
@@ -113,6 +117,14 @@ fun MainScreen(
                 item {
                     FirstSuccessCard(onStart = { showPicker = true })
                 }
+            }
+
+            item {
+                RulePackCard(
+                    installedApps = uiState.installedApps,
+                    existingRules = uiState.rules,
+                    onAddRules = onSaveRules,
+                )
             }
 
             item {
@@ -224,6 +236,47 @@ private fun FirstSuccessCard(onStart: () -> Unit) {
             Text("3. 立刻切到这个应用，体验第一次拦截。")
             Button(onClick = onStart) {
                 Text("现在选第一个目标")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RulePackCard(
+    installedApps: List<InstalledApp>,
+    existingRules: List<AppRule>,
+    onAddRules: (List<AppRule>) -> Unit,
+) {
+    val pack = RULE_PACKS.first { it.id == DEFAULT_RULE_PACK_ID }
+    val candidateRules = remember(installedApps, existingRules) {
+        buildRulePackRules(
+            packId = pack.id,
+            installedApps = installedApps,
+            existingRules = existingRules,
+        )
+    }
+    if (candidateRules.isEmpty()) {
+        return
+    }
+    ElevatedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(pack.label, fontWeight = FontWeight.Bold)
+            Text(pack.description)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                candidateRules.take(6).forEach { rule ->
+                    SummaryChip(rule.name)
+                }
+            }
+            Button(onClick = { onAddRules(candidateRules) }) {
+                Text("一键添加 ${candidateRules.size} 条规则")
             }
         }
     }

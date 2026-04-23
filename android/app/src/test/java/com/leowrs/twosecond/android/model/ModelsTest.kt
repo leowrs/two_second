@@ -55,6 +55,25 @@ class ModelsTest {
     }
 
     @Test
+    fun build_rule_pack_rules_matches_installed_apps_and_skips_existing_rules() {
+        val rules = buildRulePackRules(
+            packId = DEFAULT_RULE_PACK_ID,
+            installedApps = listOf(
+                InstalledApp(packageName = "com.tencent.mm", label = "微信"),
+                InstalledApp(packageName = "tv.danmaku.bili", label = "哔哩哔哩"),
+            ),
+            existingRules = listOf(
+                AppRule(name = "已有微信", packageName = "com.tencent.mm"),
+            ),
+        )
+
+        assertEquals(1, rules.size)
+        assertEquals("tv.danmaku.bili", rules.single().packageName)
+        assertEquals("别直接刷下去", rules.single().promptTitle)
+        assertEquals("看完就停", rules.single().continueLabel)
+    }
+
+    @Test
     fun calculate_balance_score_uses_dismiss_impulse_and_review_mix() {
         assertEquals(
             60,
