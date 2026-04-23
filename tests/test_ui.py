@@ -10,6 +10,7 @@ from two_second.ui import (
     _format_high_risk_hours,
     _format_today_receipt,
     _format_target_effectiveness,
+    _first_success_prefill_values,
     _preserved_temporary_exception_until,
 )
 
@@ -240,6 +241,13 @@ class UiFormattingTests(unittest.TestCase):
         )
 
         self.assertEqual(preserved, "")
+
+    def test_first_success_prefill_values_derive_name_process_and_path(self) -> None:
+        values = _first_success_prefill_values("D:\\Apps\\Feishu\\Feishu.exe")
+
+        self.assertEqual(values["name"], "Feishu")
+        self.assertEqual(values["process_name"], "Feishu.exe")
+        self.assertEqual(values["process_path"], "D:\\Apps\\Feishu\\Feishu.exe")
 
 
 if __name__ == "__main__":

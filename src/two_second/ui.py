@@ -105,6 +105,16 @@ def _preserved_temporary_exception_until(
     return ""
 
 
+def _first_success_prefill_values(executable_path: str) -> dict[str, str]:
+    path = Path(executable_path)
+    process_name = path.name
+    return {
+        "name": path.stem or process_name or "新规则",
+        "process_name": process_name,
+        "process_path": str(path),
+    }
+
+
 def _is_supported_category(category: str) -> bool:
     return category in SUPPORTED_INTENTION_CATEGORIES
 
@@ -669,6 +679,7 @@ class TwoSecondApp:
         toolbar = ttk.Frame(rules_tab)
         toolbar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
         ttk.Button(toolbar, text="新建规则", command=self.clear_form).pack(side="left")
+        ttk.Button(toolbar, text="首次设置向导", command=self.start_first_success_flow).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="保存规则", command=self.save_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="删除规则", command=self.delete_rule).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="临时放行15分钟", command=self.snooze_rule).pack(side="left", padx=(8, 0))
@@ -881,6 +892,21 @@ class TwoSecondApp:
         self.process_name_var.set(Path(selected).name)
         if not self.name_var.get().strip():
             self.name_var.set(Path(selected).stem)
+
+    def start_first_success_flow(self) -> None:
+        selected = filedialog.askopenfilename(
+            title="选择一个最想减少无意识打开的应用",
+            filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")],
+        )
+        if not selected:
+            self.status_var.set("首次设置已取消。")
+            return
+        values = _first_success_prefill_values(selected)
+        self.clear_form()
+        self.name_var.set(values["name"])
+        self.process_name_var.set(values["process_name"])
+        self.process_path_var.set(values["process_path"])
+        self.status_var.set("已填好首条规则。保存后，切到这个应用即可体验第一次拦截。")
 
     def apply_selected_template(self) -> None:
         template = find_rule_template_by_label(self.template_var.get())

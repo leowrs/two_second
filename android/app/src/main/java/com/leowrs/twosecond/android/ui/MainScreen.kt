@@ -109,6 +109,12 @@ fun MainScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (uiState.rules.isEmpty()) {
+                item {
+                    FirstSuccessCard(onStart = { showPicker = true })
+                }
+            }
+
             item {
                 ServiceCard(
                     isEnabled = uiState.isAccessibilityServiceEnabled,
@@ -199,6 +205,26 @@ fun MainScreen(
                     onSaveRule(updatedRule)
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun FirstSuccessCard(onStart: () -> Unit) {
+    ElevatedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("60 秒完成首次设置", fontWeight = FontWeight.Bold)
+            Text("1. 选一个最容易分心的应用。")
+            Text("2. 保存默认规则。")
+            Text("3. 立刻切到这个应用，体验第一次拦截。")
+            Button(onClick = onStart) {
+                Text("现在选第一个目标")
+            }
         }
     }
 }
