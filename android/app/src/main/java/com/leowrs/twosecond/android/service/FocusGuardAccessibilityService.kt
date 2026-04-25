@@ -4,12 +4,17 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
+import com.leowrs.twosecond.android.BuildConfig
 import com.leowrs.twosecond.android.data.TriggerStateSnapshot
 import com.leowrs.twosecond.android.data.TwoSecondStore
+import com.leowrs.twosecond.android.data.loadLaunchableApps
 import com.leowrs.twosecond.android.model.ActiveUsageSession
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
@@ -42,14 +47,21 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     private var currentForegroundPackage: String? = null
     private var activeSession: ActiveUsageSession? = null
     private var reinterventionJob: Job? = null
+    private var pendingSessionExitJob: Job? = null
+    private var pendingSessionExitPackage: String? = null
     private var pendingRulePackageAfterReview: String? = null
     private var dailyTriggerDate: LocalDate? = null
     private val dailyTriggerCounts = mutableMapOf<String, Int>()
     private val lastTriggeredAt = mutableMapOf<String, Instant>()
+    private var homePackageNames: Set<String> = emptySet()
+    private var launchablePackageNames: Set<String> = emptySet()
 
     override fun onServiceConnected() {
         store = TwoSecondStore.from(this)
         overlayController = InterventionOverlayController(this, ::handleOverlayDecision)
+        homePackageNames = resolveHomePackageNames(packageManager)
+        launchablePackageNames = loadLaunchableApps(packageManager)
+            .mapTo(mutableSetOf()) { it.packageName }
         runBlocking {
             recentLogs = store.logsFlow.first()
             restoreDailyTriggerCounts(
@@ -72,19 +84,56 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val accessibilityEvent = event ?: return
         val packageName = accessibilityEvent.packageName?.toString()?.trim().orEmpty()
+        val returnedToActiveSession = shouldClearPendingSessionExit(
+            eventType = accessibilityEvent.eventType,
+            observedPackageName = packageName,
+            activeSessionPackageName = activeSession?.packageName,
+        )
+        if (returnedToActiveSession) {
+            clearPendingSessionExitAfterReturnToActiveSession()
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "event type=${accessibilityEvent.eventType} package=$packageName " +
+                    "previous=$currentForegroundPackage active=${activeSession?.packageName} " +
+                    "pending=$pendingSessionExitPackage overlay=${overlayController.isShowing} rules=${rules.size}",
+            )
+        }
         val transition = determineForegroundTransition(
+            eventType = accessibilityEvent.eventType,
             observedPackageName = packageName,
             previousPackageName = currentForegroundPackage,
             appPackageName = applicationContext.packageName,
             overlayShowing = overlayController.isShowing,
+            activeSessionPackageName = activeSession?.packageName,
+            rulePackageNames = rules.mapTo(mutableSetOf()) { it.packageName },
+            homePackageNames = homePackageNames,
+            launchablePackageNames = launchablePackageNames,
+            pendingExitPackageName = pendingSessionExitPackage,
         )
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "transition package=$packageName result=$transition")
+        }
+        if (transition.shouldDeferActiveSessionExit) {
+            schedulePendingSessionExit(packageName)
+            return
+        }
         if (!transition.shouldAdvanceForeground) {
             return
         }
+        clearPendingSessionExit()
 
         val now = Instant.now()
-        val reviewShown = completeActiveSessionIfNeeded(packageName, now)
+        val reviewShown = if (transition.shouldCompleteActiveSession) {
+            completeActiveSessionIfNeeded(packageName, now)
+        } else {
+            false
+        }
         currentForegroundPackage = packageName
+        if (activeSession?.packageName?.equals(packageName, ignoreCase = true) == true) {
+            scheduleReinterventionCheck()
+        }
         if (reviewShown) {
             pendingRulePackageAfterReview = if (transition.shouldCheckRules) packageName else null
             return
@@ -105,8 +154,68 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             overlayController.dismissImmediate()
         }
         reinterventionJob?.cancel()
+        reinterventionJob = null
+        pendingSessionExitJob?.cancel()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun schedulePendingSessionExit(packageName: String) {
+        if (activeSession == null || packageName.isBlank()) {
+            return
+        }
+        if (pendingSessionExitPackage.equals(packageName, ignoreCase = true)) {
+            return
+        }
+        reinterventionJob?.cancel()
+        reinterventionJob = null
+        pendingSessionExitJob?.cancel()
+        pendingSessionExitPackage = packageName
+        pendingSessionExitJob = scope.launch {
+            delay(SESSION_EXIT_CONFIRMATION_MILLIS)
+            if (pendingSessionExitPackage.equals(packageName, ignoreCase = true)) {
+                confirmPendingSessionExit(packageName)
+            }
+        }
+    }
+
+    private fun confirmPendingSessionExit(packageName: String) {
+        val session = activeSession
+        pendingSessionExitPackage = null
+        pendingSessionExitJob = null
+        if (session == null || session.packageName.equals(packageName, ignoreCase = true)) {
+            return
+        }
+
+        val now = Instant.now()
+        val reviewShown = completeActiveSessionIfNeeded(packageName, now)
+        currentForegroundPackage = packageName
+        if (reviewShown) {
+            pendingRulePackageAfterReview = if (shouldCheckRulesForPackage(packageName)) packageName else null
+            return
+        }
+        pendingRulePackageAfterReview = null
+        if (shouldCheckRulesForPackage(packageName)) {
+            presentInterventionForPackage(packageName, now)
+        }
+    }
+
+    private fun clearPendingSessionExitAfterReturnToActiveSession() {
+        val hadPendingExit = pendingSessionExitPackage != null
+        clearPendingSessionExit()
+        if (hadPendingExit) {
+            scheduleReinterventionCheck()
+        }
+    }
+
+    private fun clearPendingSessionExit() {
+        pendingSessionExitJob?.cancel()
+        pendingSessionExitJob = null
+        pendingSessionExitPackage = null
+    }
+
+    private fun shouldCheckRulesForPackage(packageName: String): Boolean {
+        return packageName.isNotBlank() && !packageName.equals(applicationContext.packageName, ignoreCase = true)
     }
 
     private fun presentInterventionForPackage(packageName: String, now: Instant) {
@@ -122,10 +231,11 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             return
         }
 
-        val triggerCountToday = nextTriggerCount(rule.id, now)
-        lastTriggeredAt[rule.id] = now
+        val triggerCountToday = previewNextTriggerCount(rule.id, now)
         val appLabel = resolveAppLabel(packageName)
         if (rule.isDailyLimitExceeded(triggerCountToday)) {
+            commitTriggerCount(rule.id, now, triggerCountToday)
+            lastTriggeredAt[rule.id] = now
             val entry = buildDismissLogEntry(
                 rule = rule,
                 packageName = packageName,
@@ -148,12 +258,16 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             }
             return
         }
-        overlayController.show(
+        val shown = overlayController.show(
             rule = rule,
             appLabel = appLabel,
             effectiveDelaySeconds = progressiveDelaySeconds(rule.delaySeconds, triggerCountToday),
             triggerCountToday = triggerCountToday,
         )
+        if (shown) {
+            commitTriggerCount(rule.id, now, triggerCountToday)
+            lastTriggeredAt[rule.id] = now
+        }
     }
 
     private fun handleOverlayDecision(decision: Decision, intentionCategory: String, intention: String) {
@@ -201,14 +315,11 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     private fun completeActiveSessionIfNeeded(nextPackageName: String, now: Instant): Boolean {
         val session = activeSession ?: return false
-        if (session.packageName == nextPackageName) {
+        if (session.packageName.equals(nextPackageName, ignoreCase = true)) {
             return false
         }
-        reinterventionJob?.cancel()
-        activeSession = null
-
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
-        overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
+        val reviewShown = overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
             val entry = buildCompletedSessionLogEntry(session, now, durationSeconds, outcome)
             scope.launch {
                 store.appendLog(entry)
@@ -227,6 +338,13 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 presentInterventionForPackage(followUpPackage, Instant.now())
             }
         }
+        if (!reviewShown) {
+            scheduleReinterventionCheck()
+            return false
+        }
+        reinterventionJob?.cancel()
+        clearPendingSessionExit()
+        activeSession = null
         return true
     }
 
@@ -246,14 +364,17 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             return
         }
         val now = Instant.now()
-        val triggerCountToday = nextTriggerCount(session.rule.id, now)
-        lastTriggeredAt[session.rule.id] = now
-        overlayController.show(
+        val triggerCountToday = previewNextTriggerCount(session.rule.id, now)
+        val shown = overlayController.show(
             rule = session.rule,
             appLabel = session.appLabel,
             effectiveDelaySeconds = progressiveDelaySeconds(session.rule.delaySeconds, triggerCountToday),
             triggerCountToday = triggerCountToday,
         )
+        if (shown) {
+            commitTriggerCount(session.rule.id, now, triggerCountToday)
+            lastTriggeredAt[session.rule.id] = now
+        }
     }
 
     private fun continueActiveSessionAfterReintervention(
@@ -279,15 +400,19 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (!session.packageName.equals(currentForegroundPackage, ignoreCase = true)) {
             return
         }
-        activeSession = null
         val durationSeconds = maxOf(1L, Duration.between(session.startedAt, now).seconds).toInt()
-        overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
+        val reviewShown = overlayController.showSessionReview(session.appLabel, durationSeconds) { outcome ->
             val entry = buildCompletedSessionLogEntry(session, now, durationSeconds, outcome)
             scope.launch {
                 store.appendLog(entry)
                 recentLogs = store.logsFlow.first()
             }
         }
+        if (!reviewShown) {
+            scheduleReinterventionCheck()
+            return
+        }
+        activeSession = null
     }
 
     private fun resolveAppLabel(packageName: String): String {
@@ -297,13 +422,20 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         }.getOrDefault(packageName)
     }
 
-    private fun nextTriggerCount(ruleId: String, now: Instant): Int {
+    private fun previewNextTriggerCount(ruleId: String, now: Instant): Int {
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
         if (dailyTriggerDate != today) {
             restoreDailyTriggerCounts(today, TriggerStateSnapshot())
         }
-        val nextCount = (dailyTriggerCounts[ruleId] ?: 0) + 1
-        dailyTriggerCounts[ruleId] = nextCount
+        return (dailyTriggerCounts[ruleId] ?: 0) + 1
+    }
+
+    private fun commitTriggerCount(ruleId: String, now: Instant, triggerCountToday: Int) {
+        val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+        if (dailyTriggerDate != today) {
+            restoreDailyTriggerCounts(today, TriggerStateSnapshot())
+        }
+        dailyTriggerCounts[ruleId] = triggerCountToday
         runBlocking {
             store.saveTriggerState(
                 TriggerStateSnapshot(
@@ -312,7 +444,6 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 ),
             )
         }
-        return nextCount
     }
 
     private fun restoreDailyTriggerCounts(today: LocalDate, snapshot: TriggerStateSnapshot) {
@@ -385,6 +516,22 @@ internal fun enabledAccessibilityServiceIds(accessibilityManager: AccessibilityM
                 }
         }
         .distinct()
+}
+
+internal fun resolveHomePackageNames(packageManager: PackageManager): Set<String> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.queryIntentActivities(
+            intent,
+            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    return resolveInfos
+        .mapNotNull { info -> info.activityInfo?.packageName?.trim()?.takeIf { it.isNotBlank() } }
+        .toSet()
 }
 
 internal fun containsAccessibilityService(
@@ -461,3 +608,6 @@ internal fun buildDailyTriggerCounts(
     }
     return counts
 }
+
+private const val SESSION_EXIT_CONFIRMATION_MILLIS = 700L
+private const val TAG = "FocusGuardService"

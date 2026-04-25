@@ -6,6 +6,7 @@ import android.graphics.PixelFormat
 import android.os.CountDownTimer
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,6 +19,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.leowrs.twosecond.android.BuildConfig
 import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.Decision
 import com.leowrs.twosecond.android.model.IntentionCategories
@@ -44,7 +46,7 @@ class InterventionOverlayController(
         appLabel: String,
         effectiveDelaySeconds: Int,
         triggerCountToday: Int,
-    ) {
+    ): Boolean {
         dismissImmediate()
 
         val context = service
@@ -325,8 +327,12 @@ class InterventionOverlayController(
             title = "two_second_android_overlay"
         }
 
-        windowManager.addView(root, layoutParams)
+        observeOverlayAttachment(root, "intervention")
+        if (!addOverlayView(root, layoutParams, "intervention")) {
+            return false
+        }
         rootView = root
+        debugLog("show intervention added root=${System.identityHashCode(root)} parent=${root.parent != null}")
         refreshCategoryButtons(categoryButtons, selectedCategory)
         refreshUi()
 
@@ -352,22 +358,27 @@ class InterventionOverlayController(
             val imm = context.getSystemService(InputMethodManager::class.java)
             imm?.showSoftInput(intentionInput, InputMethodManager.SHOW_IMPLICIT)
         }
+        return true
     }
 
     fun dismissImmediate() {
         countdownTimer?.cancel()
         countdownTimer = null
-        rootView?.let { view ->
-            windowManager.removeViewImmediate(view)
-        }
+        val view = rootView ?: return
         rootView = null
+        debugLog("dismiss root=${System.identityHashCode(view)} parent=${view.parent != null}")
+        try {
+            windowManager.removeViewImmediate(view)
+        } catch (error: RuntimeException) {
+            debugLog("dismiss failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+        }
     }
 
     fun showSessionReview(
         appLabel: String,
         durationSeconds: Int,
         onSessionOutcome: (String) -> Unit,
-    ) {
+    ): Boolean {
         dismissImmediate()
 
         val context = service
@@ -453,8 +464,13 @@ class InterventionOverlayController(
             title = "two_second_android_session_review"
         }
 
-        windowManager.addView(root, layoutParams)
+        observeOverlayAttachment(root, "session_review")
+        if (!addOverlayView(root, layoutParams, "session_review")) {
+            return false
+        }
         rootView = root
+        debugLog("show session_review added root=${System.identityHashCode(root)} parent=${root.parent != null}")
+        return true
     }
 
     private fun dp(value: Int): Int {
@@ -485,4 +501,48 @@ class InterventionOverlayController(
             button.setTextColor(Color.WHITE)
         }
     }
+
+    private fun observeOverlayAttachment(root: View, label: String) {
+        if (!BuildConfig.DEBUG) {
+            return
+        }
+        root.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    debugLog("$label attached root=${System.identityHashCode(view)}")
+                }
+
+                override fun onViewDetachedFromWindow(view: View) {
+                    debugLog("$label detached root=${System.identityHashCode(view)}")
+                    if (rootView === view) {
+                        countdownTimer?.cancel()
+                        countdownTimer = null
+                        rootView = null
+                    }
+                }
+            },
+        )
+    }
+
+    private fun addOverlayView(
+        root: View,
+        layoutParams: WindowManager.LayoutParams,
+        label: String,
+    ): Boolean {
+        return try {
+            windowManager.addView(root, layoutParams)
+            true
+        } catch (error: RuntimeException) {
+            debugLog("show $label failed ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+            false
+        }
+    }
+
+    private fun debugLog(message: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, message)
+        }
+    }
 }
+
+private const val TAG = "InterventionOverlay"
