@@ -3,6 +3,8 @@ package com.leowrs.twosecond.android.service
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.CountDownTimer
 import android.text.Editable
 import android.text.TextWatcher
@@ -11,8 +13,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -51,14 +51,19 @@ class InterventionOverlayController(
 
         val context = service
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#D90B1220"))
+            setBackgroundColor(color("#DDF3EFE7"))
         }
 
-        val scrollView = ScrollView(context)
+        val scrollView = ScrollView(context).apply {
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setPadding(0, dp(24), 0, dp(24))
+        }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111827"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            background = rounded("#FFFCF7", 8, "#E0DDD3")
+            elevation = dp(10).toFloat()
+            setPadding(dp(20), dp(20), dp(20), dp(18))
         }
         scrollView.addView(
             card,
@@ -76,8 +81,8 @@ class InterventionOverlayController(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER,
                 ).apply {
-                    leftMargin = dp(20)
-                    rightMargin = dp(20)
+                    leftMargin = dp(18)
+                    rightMargin = dp(18)
                 },
             )
         }
@@ -89,54 +94,62 @@ class InterventionOverlayController(
             ),
         )
 
-        fun label(text: String, sizeSp: Float, color: String, bold: Boolean = false): TextView {
+        fun label(text: String, sizeSp: Float, colorValue: String, bold: Boolean = false): TextView {
             return TextView(context).apply {
                 this.text = text
-                setTextColor(Color.parseColor(color))
+                includeFontPadding = true
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setTextColor(color(colorValue))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
                 if (bold) {
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    typeface = Typeface.DEFAULT_BOLD
                 }
             }
         }
 
-        card.addView(label("有意识地打开它", 14f, "#7DD3FC", bold = true))
+        card.addView(label("two_second", 12f, "#8B7D66", bold = true))
         card.addView(spacer(height = 8))
-        card.addView(label(rule.promptTitle, 24f, "#F9FAFB", bold = true))
-        card.addView(spacer(height = 12))
+        card.addView(label(rule.promptTitle, 23f, "#1F2933", bold = true))
+        card.addView(spacer(height = 10))
         card.addView(
             label(
                 formatPrompt(rule.promptBody, appLabel, rule.packageName),
                 16f,
-                "#D1D5DB",
+                "#4D5562",
             )
         )
-        card.addView(spacer(height = 12))
-        card.addView(label("目标应用：$appLabel · 今日第 ${max(triggerCountToday, 1)} 次", 13f, "#9CA3AF"))
-        card.addView(spacer(height = 20))
-
-        val countdownLabel = label("", 22f, "#FBBF24", bold = true)
-        card.addView(countdownLabel)
+        card.addView(spacer(height = 10))
+        card.addView(label("$appLabel · 今日第 ${max(triggerCountToday, 1)} 次", 13f, "#7B725F"))
         card.addView(spacer(height = 16))
-        card.addView(label("这次属于哪一类？", 14f, "#E5E7EB", bold = true))
-        card.addView(spacer(height = 6))
-        card.addView(label("先选一个分类，再写一句更具体的目标。", 12f, "#94A3B8"))
-        card.addView(spacer(height = 12))
 
-        val categoryButtons = mutableListOf<Button>()
+        val countdownLabel = label("", 20f, "#8B5E10", bold = true)
+        card.addView(countdownLabel)
+        card.addView(spacer(height = 14))
+        card.addView(label("这次的目的", 14f, "#27313F", bold = true))
+        card.addView(spacer(height = 8))
+
+        val categoryButtons = mutableListOf<TextView>()
         var selectedCategory = ""
         var refreshUi: () -> Unit = {}
         val categoryRows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        IntentionCategories.supported.chunked(3).forEachIndexed { rowIndex, categories ->
+        IntentionCategories.supported.chunked(2).forEachIndexed { rowIndex, categories ->
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
             categories.forEachIndexed { index, category ->
-                val button = Button(context).apply {
+                val button = TextView(context).apply {
                     text = category.label
-                    isAllCaps = false
+                    tag = category.wireValue
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    minHeight = dp(42)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(10), 0, dp(10), 0)
                     setOnClickListener {
                         selectedCategory = category.wireValue
                         refreshCategoryButtons(categoryButtons, selectedCategory)
@@ -148,7 +161,7 @@ class InterventionOverlayController(
                     button,
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (index < categories.lastIndex) {
-                            rightMargin = dp(8)
+                            rightMargin = dp(10)
                         }
                     },
                 )
@@ -160,25 +173,23 @@ class InterventionOverlayController(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply {
                     if (rowIndex > 0) {
-                        topMargin = dp(8)
+                        topMargin = dp(10)
                     }
                 },
             )
         }
         card.addView(categoryRows)
-        card.addView(spacer(height = 16))
+        card.addView(spacer(height = 14))
 
-        card.addView(label("你现在打开这个应用，具体要完成什么？", 14f, "#E5E7EB", bold = true))
-        card.addView(spacer(height = 6))
-        card.addView(label("例如：回一条消息、查一条通知、发一个文件。", 12f, "#94A3B8"))
-        card.addView(spacer(height = 12))
+        card.addView(label("具体要完成什么？", 14f, "#27313F", bold = true))
+        card.addView(spacer(height = 8))
 
         val intentionInput = EditText(context).apply {
             hint = "例如：回复项目群一条消息"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setTextColor(color("#1F2933"))
+            setHintTextColor(color("#9A9387"))
+            background = rounded("#FFFFFF", 8, "#D8D2C5")
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             setSingleLine(false)
             minLines = 2
             maxLines = 4
@@ -193,15 +204,23 @@ class InterventionOverlayController(
         )
         card.addView(spacer(height = 10))
 
-        val quickActions = listOf("回复一条消息", "看一条通知", "发一个文件", "处理一件急事")
+        val quickActions = listOf("回一条消息", "查一条通知", "发一个文件", "处理急事")
         val chipRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
         quickActions.forEach { action ->
             chipRow.addView(
-                Button(context).apply {
+                TextView(context).apply {
                     text = action
-                    isAllCaps = false
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    minHeight = dp(38)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(color("#4D5562"))
+                    background = rounded("#F3EFE6", 8, "#DED8CB")
+                    setPadding(dp(13), 0, dp(13), 0)
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener {
                         intentionInput.setText(action)
                         intentionInput.setSelection(action.length)
@@ -215,24 +234,42 @@ class InterventionOverlayController(
                 },
             )
         }
-        card.addView(HorizontalScrollView(context).apply { addView(chipRow) })
+        card.addView(
+            HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                addView(chipRow)
+            },
+        )
         card.addView(spacer(height = 10))
 
-        val hintLabel = label("继续前先写清楚当前要做的事。", 12f, "#94A3B8")
+        val hintLabel = label("继续前先选一个目的，再写一句要做的事。", 12f, "#7B725F")
         card.addView(hintLabel)
-        card.addView(spacer(height = 20))
+        card.addView(spacer(height = 16))
 
         val buttonRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        val dismissButton = Button(context).apply {
+        val dismissButton = TextView(context).apply {
             text = rule.dismissLabel
-            isAllCaps = false
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.DEFAULT_BOLD
+            minHeight = dp(48)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            isClickable = true
+            isFocusable = true
+            background = rounded("#FFFFFF", 8, "#D6D0C2")
+            setTextColor(color("#27313F"))
         }
-        val continueButton = Button(context).apply {
+        val continueButton = TextView(context).apply {
             text = rule.continueLabel
-            isAllCaps = false
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.DEFAULT_BOLD
+            minHeight = dp(48)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             isEnabled = false
         }
         buttonRow.addView(
@@ -248,12 +285,12 @@ class InterventionOverlayController(
             },
         )
         card.addView(buttonRow)
-        card.addView(spacer(height = 12))
+        card.addView(spacer(height = 10))
         card.addView(
             label(
-                "Android 版本在放弃时会返回桌面，不能像 Windows 版一样强制结束第三方应用。",
+                "放弃会返回桌面；继续后开始记录这次前台使用。",
                 12f,
-                "#6B7280",
+                "#8F887C",
             )
         )
 
@@ -267,11 +304,12 @@ class InterventionOverlayController(
             countdownLabel.text = if (remainingSeconds > 0) {
                 "${remainingSeconds} 秒后可继续"
             } else {
-                "现在可以继续"
+                "可以继续了"
             }
 
             val ready = countdownComplete && currentCategory().isNotBlank() && currentIntention().isNotBlank()
             continueButton.isEnabled = ready
+            styleContinueButton(continueButton, ready)
             hintLabel.text = when {
                 currentCategory().isBlank() -> "继续前先选一个分类。"
                 currentIntention().isBlank() -> "继续前先写清楚当前要做的事。"
@@ -353,11 +391,6 @@ class InterventionOverlayController(
             }
         }
 
-        root.post {
-            intentionInput.requestFocus()
-            val imm = context.getSystemService(InputMethodManager::class.java)
-            imm?.showSoftInput(intentionInput, InputMethodManager.SHOW_IMPLICIT)
-        }
         return true
     }
 
@@ -383,12 +416,13 @@ class InterventionOverlayController(
 
         val context = service
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#C0111827"))
+            setBackgroundColor(color("#DDF3EFE7"))
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111827"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            background = rounded("#FFFCF7", 8, "#E0DDD3")
+            elevation = dp(10).toFloat()
+            setPadding(dp(20), dp(20), dp(20), dp(18))
         }
         val container = FrameLayout(context).apply {
             addView(
@@ -398,8 +432,8 @@ class InterventionOverlayController(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER,
                 ).apply {
-                    leftMargin = dp(24)
-                    rightMargin = dp(24)
+                    leftMargin = dp(18)
+                    rightMargin = dp(18)
                 },
             )
         }
@@ -411,29 +445,41 @@ class InterventionOverlayController(
             ),
         )
 
-        fun label(text: String, sizeSp: Float, color: String, bold: Boolean = false): TextView {
+        fun label(text: String, sizeSp: Float, colorValue: String, bold: Boolean = false): TextView {
             return TextView(context).apply {
                 this.text = text
-                setTextColor(Color.parseColor(color))
+                includeFontPadding = true
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setTextColor(color(colorValue))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
                 if (bold) {
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    typeface = Typeface.DEFAULT_BOLD
                 }
             }
         }
 
-        card.addView(label("这次使用结束了", 14f, "#7DD3FC", bold = true))
+        card.addView(label("two_second", 12f, "#8B7D66", bold = true))
         card.addView(spacer(height = 8))
-        card.addView(label("$appLabel · 已记录 ${formatDuration(durationSeconds)}", 22f, "#F9FAFB", bold = true))
+        card.addView(label("这次使用结束了", 22f, "#1F2933", bold = true))
         card.addView(spacer(height = 12))
-        card.addView(label("顺手选一下，这次结果更接近哪一种？", 14f, "#D1D5DB"))
+        card.addView(label("$appLabel · 已记录 ${formatDuration(durationSeconds)}", 15f, "#4D5562"))
+        card.addView(spacer(height = 14))
+        card.addView(label("这次结果更接近哪一种？", 14f, "#27313F", bold = true))
         card.addView(spacer(height = 16))
 
         SUPPORTED_SESSION_OUTCOMES.forEachIndexed { index, outcome ->
             card.addView(
-                Button(context).apply {
+                TextView(context).apply {
                     text = outcome
-                    isAllCaps = false
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    typeface = Typeface.DEFAULT_BOLD
+                    minHeight = dp(46)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(color("#27313F"))
+                    background = rounded("#FFFFFF", 8, "#D6D0C2")
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener {
                         dismissImmediate()
                         onSessionOutcome(outcome)
@@ -490,16 +536,43 @@ class InterventionOverlayController(
         }
     }
 
-    private fun refreshCategoryButtons(buttons: List<Button>, selectedCategory: String) {
-        buttons.forEach { button ->
-            val isSelected = button.text.toString() == selectedCategory
-            button.setBackgroundColor(
-                Color.parseColor(
-                    if (isSelected) "#2563EB" else "#1F2937",
-                ),
-            )
-            button.setTextColor(Color.WHITE)
+    private fun color(value: String): Int = Color.parseColor(value)
+
+    private fun rounded(
+        fillColor: String,
+        radiusDp: Int,
+        strokeColor: String? = null,
+        strokeWidthDp: Int = 1,
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color(fillColor))
+            if (strokeColor != null) {
+                setStroke(dp(strokeWidthDp), color(strokeColor))
+            }
         }
+    }
+
+    private fun refreshCategoryButtons(buttons: List<TextView>, selectedCategory: String) {
+        buttons.forEach { button ->
+            val isSelected = button.tag?.toString() == selectedCategory
+            button.background = if (isSelected) {
+                rounded("#1F2933", 8, "#1F2933")
+            } else {
+                rounded("#F7F2EA", 8, "#DED8CB")
+            }
+            button.setTextColor(color(if (isSelected) "#FFFFFF" else "#4D5562"))
+        }
+    }
+
+    private fun styleContinueButton(button: TextView, isReady: Boolean) {
+        button.background = if (isReady) {
+            rounded("#1F2933", 8, "#1F2933")
+        } else {
+            rounded("#E7E1D6", 8, "#E7E1D6")
+        }
+        button.setTextColor(color(if (isReady) "#FFFFFF" else "#9A9387"))
     }
 
     private fun observeOverlayAttachment(root: View, label: String) {
