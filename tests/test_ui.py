@@ -865,6 +865,58 @@ class UiFormattingTests(unittest.TestCase):
         self.assertIn("数据提醒：活动记录暂时无法写入：disk full", text)
         self.assertNotIn("已失败", text)
 
+    def test_build_summary_text_falls_back_for_boolean_numeric_values(self) -> None:
+        text = _build_summary_text(
+            {
+                "today_total": True,
+                "today_continue": False,
+                "today_dismiss": True,
+                "today_tracked_seconds": True,
+                "today_impulse_opens": True,
+                "today_balance_score": True,
+                "total": True,
+                "continue": True,
+                "dismiss": False,
+                "tracked_seconds": True,
+                "impulse_opens": True,
+                "review_completed": True,
+                "review_drifted": False,
+                "review_unnecessary": True,
+                "top_categories": [{"category": "回复消息", "count": True}],
+                "top_targets": [{"target": "微信", "count": True}],
+                "target_effectiveness": [
+                    {
+                        "target": "微信",
+                        "continue_rate": True,
+                        "dismiss_rate": False,
+                        "average_duration_seconds": True,
+                    }
+                ],
+                "high_risk_hours": [
+                    {
+                        "label": "22:00-22:59",
+                        "impulse_rate": True,
+                        "continue_rate": False,
+                        "tracked_seconds": True,
+                    }
+                ],
+                "skipped_rows": True,
+                "write_error": "disk full",
+                "write_error_count": True,
+            }
+        )
+
+        self.assertIn("今日 0 | 继续 0 | 放弃 0 | 冲动打开 0 | 平衡分 0 | 已记录 0秒", text)
+        self.assertIn("总计 0 | 继续 0 | 放弃 0 | 冲动打开 0 | 已记录 0秒", text)
+        self.assertIn("复盘：完成 0 | 跑偏 0 | 没必要 0", text)
+        self.assertIn("高频类别：回复消息×0", text)
+        self.assertIn("高频目标：微信×0", text)
+        self.assertIn("目标效果：微信 继续0% 放弃0% 均时0秒", text)
+        self.assertIn("高风险时段：22:00-22:59 冲动0% 继续0% 记录0秒", text)
+        self.assertNotIn("已跳过", text)
+        self.assertIn("数据提醒：活动记录暂时无法写入：disk full", text)
+        self.assertNotIn("已失败", text)
+
     def test_format_target_effectiveness_uses_percentages_and_average_duration(self) -> None:
         text = _format_target_effectiveness(
             [
@@ -915,6 +967,18 @@ class UiFormattingTests(unittest.TestCase):
                     "today_total": "bad",
                     "today_impulse_opens": None,
                     "today_balance_score": object(),
+                }
+            ),
+            "今日已拦截 0 次 | 冲动打开 0 次 | 平衡分 0",
+        )
+
+    def test_format_today_receipt_falls_back_for_boolean_numeric_values(self) -> None:
+        self.assertEqual(
+            _format_today_receipt(
+                {
+                    "today_total": True,
+                    "today_impulse_opens": False,
+                    "today_balance_score": True,
                 }
             ),
             "今日已拦截 0 次 | 冲动打开 0 次 | 平衡分 0",

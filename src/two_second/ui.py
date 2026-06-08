@@ -147,6 +147,8 @@ def _display_intention(category: str, intention: str) -> str:
 
 
 def _safe_int(value: object, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError):
