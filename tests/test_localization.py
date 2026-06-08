@@ -244,6 +244,39 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 1)
 
+    def test_config_store_load_skips_rule_rows_with_out_of_range_numeric_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "坏规则",
+      "process_name": "Broken.exe",
+      "delay_seconds": -1,
+      "cooldown_seconds": -1,
+      "reintervention_seconds": -1,
+      "daily_limit": -1,
+      "snooze_minutes": 0
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
+
     def test_activity_log_store_persists_chinese_text_readably(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"

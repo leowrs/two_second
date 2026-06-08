@@ -79,13 +79,13 @@ class Rule:
             prompt_body=str(kwargs.get("prompt_body", DEFAULT_PROMPT_BODY)),
             continue_label=str(kwargs.get("continue_label", DEFAULT_CONTINUE_LABEL)),
             dismiss_label=str(kwargs.get("dismiss_label", DEFAULT_DISMISS_LABEL)),
-            delay_seconds=_strict_int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
-            cooldown_seconds=_strict_int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
-            reintervention_seconds=_strict_int(
+            delay_seconds=_non_negative_int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
+            cooldown_seconds=_non_negative_int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
+            reintervention_seconds=_non_negative_int(
                 kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
             ),
-            daily_limit=_strict_int(kwargs.get("daily_limit", 0)),
-            snooze_minutes=_strict_int(kwargs.get("snooze_minutes", 15)),
+            daily_limit=_non_negative_int(kwargs.get("daily_limit", 0)),
+            snooze_minutes=_positive_int(kwargs.get("snooze_minutes", 15)),
             active_start_time=str(kwargs.get("active_start_time", "")).strip(),
             active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
@@ -188,6 +188,20 @@ def _strict_int(value: Any) -> int:
     if isinstance(value, bool):
         raise ValueError("boolean is not an integer value")
     return int(value)
+
+
+def _non_negative_int(value: Any) -> int:
+    parsed = _strict_int(value)
+    if parsed < 0:
+        raise ValueError("value must be non-negative")
+    return parsed
+
+
+def _positive_int(value: Any) -> int:
+    parsed = _strict_int(value)
+    if parsed <= 0:
+        raise ValueError("value must be positive")
+    return parsed
 
 
 def _strict_bool(value: Any) -> bool:
