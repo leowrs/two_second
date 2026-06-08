@@ -313,6 +313,35 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 2)
 
+    def test_config_store_load_skips_rule_rows_without_process_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "无目标规则",
+      "process_name": " ",
+      "process_path": " "
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
+
     def test_config_store_load_preserves_valid_cross_midnight_active_window(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "config.json"

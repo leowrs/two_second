@@ -127,7 +127,10 @@ class Rule:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Rule":
-        return cls.create(**data)
+        rule = cls.create(**data)
+        if not rule.process_name.strip() and not rule.process_path.strip():
+            raise ValueError("rule requires process name or path")
+        return rule
 
 
 @dataclass(slots=True)
