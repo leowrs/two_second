@@ -260,7 +260,7 @@ class LogEntry:
             process_path=str(data.get("process_path", "")),
             pid=_strict_int(data["pid"]),
             decision=str(data["decision"]),
-            terminated=bool(data.get("terminated", False)),
+            terminated=_strict_bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
             intention_category=str(data.get("intention_category", "")),
             session_outcome=str(data.get("session_outcome", "")),

@@ -209,6 +209,35 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].pid, 1234)
             self.assertEqual(store.last_skipped_rows, 1)
 
+    def test_read_recent_skips_jsonl_rows_with_string_boolean_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=False,
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + '{"timestamp":"2026-04-21T18:01:00","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":4321,"decision":"dismiss","terminated":"false"}\n',
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertFalse(entries[0].terminated)
+            self.assertEqual(store.last_skipped_rows, 1)
+
     def test_read_recent_reports_file_read_error_without_crashing(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"
