@@ -146,13 +146,20 @@ def _display_intention(category: str, intention: str) -> str:
     return f"[{category_label}] {intention_text}" if intention_text else f"[{category_label}]"
 
 
+def _safe_int(value: object, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def _format_top_items(items: list[dict[str, object]], label_key: str, empty_label: str) -> str:
     if not items:
         return empty_label
     formatted: list[str] = []
     for item in items:
         label = str(item.get(label_key, "")).strip() or empty_label
-        count = int(item.get("count", 0))
+        count = _safe_int(item.get("count", 0))
         formatted.append(f"{label}×{count}")
     return "、".join(formatted)
 
@@ -163,9 +170,9 @@ def _format_target_effectiveness(items: list[dict[str, object]]) -> str:
     formatted: list[str] = []
     for item in items:
         target = str(item.get("target", "")).strip() or "未知目标"
-        continue_rate = int(item.get("continue_rate", 0))
-        dismiss_rate = int(item.get("dismiss_rate", 0))
-        average_duration = _format_duration(int(item.get("average_duration_seconds", 0)))
+        continue_rate = _safe_int(item.get("continue_rate", 0))
+        dismiss_rate = _safe_int(item.get("dismiss_rate", 0))
+        average_duration = _format_duration(_safe_int(item.get("average_duration_seconds", 0)))
         formatted.append(f"{target} 继续{continue_rate}% 放弃{dismiss_rate}% 均时{average_duration}")
     return "；".join(formatted)
 
@@ -176,39 +183,40 @@ def _format_high_risk_hours(items: list[dict[str, object]]) -> str:
     formatted: list[str] = []
     for item in items:
         label = str(item.get("label", "")).strip() or "未知时段"
-        impulse_rate = int(item.get("impulse_rate", 0))
-        continue_rate = int(item.get("continue_rate", 0))
-        tracked = _format_duration(int(item.get("tracked_seconds", 0)))
+        impulse_rate = _safe_int(item.get("impulse_rate", 0))
+        continue_rate = _safe_int(item.get("continue_rate", 0))
+        tracked = _format_duration(_safe_int(item.get("tracked_seconds", 0)))
         formatted.append(f"{label} 冲动{impulse_rate}% 继续{continue_rate}% 记录{tracked}")
     return "；".join(formatted)
 
 
 def _format_today_receipt(summary: dict[str, object]) -> str:
     return (
-        f"今日已拦截 {int(summary.get('today_total', 0))} 次"
-        f" | 冲动打开 {int(summary.get('today_impulse_opens', 0))} 次"
-        f" | 平衡分 {int(summary.get('today_balance_score', 0))}"
+        f"今日已拦截 {_safe_int(summary.get('today_total', 0))} 次"
+        f" | 冲动打开 {_safe_int(summary.get('today_impulse_opens', 0))} 次"
+        f" | 平衡分 {_safe_int(summary.get('today_balance_score', 0))}"
     )
 
 
 def _build_summary_text(summary: dict[str, object]) -> str:
-    tracked_seconds = int(summary.get("tracked_seconds", 0))
-    today_tracked_seconds = int(summary.get("today_tracked_seconds", 0))
+    tracked_seconds = _safe_int(summary.get("tracked_seconds", 0))
+    today_tracked_seconds = _safe_int(summary.get("today_tracked_seconds", 0))
     today_line = (
-        f"今日 {int(summary.get('today_total', 0))} | 继续 {int(summary.get('today_continue', 0))} | "
-        f"放弃 {int(summary.get('today_dismiss', 0))} | 冲动打开 {int(summary.get('today_impulse_opens', 0))} | "
-        f"平衡分 {int(summary.get('today_balance_score', 0))} | "
+        f"今日 {_safe_int(summary.get('today_total', 0))} | 继续 {_safe_int(summary.get('today_continue', 0))} | "
+        f"放弃 {_safe_int(summary.get('today_dismiss', 0))} | "
+        f"冲动打开 {_safe_int(summary.get('today_impulse_opens', 0))} | "
+        f"平衡分 {_safe_int(summary.get('today_balance_score', 0))} | "
         f"已记录 {_format_duration(today_tracked_seconds)}"
     )
     totals_line = (
-        f"总计 {int(summary.get('total', 0))} | 继续 {int(summary.get('continue', 0))} | "
-        f"放弃 {int(summary.get('dismiss', 0))} | 冲动打开 {int(summary.get('impulse_opens', 0))} | "
+        f"总计 {_safe_int(summary.get('total', 0))} | 继续 {_safe_int(summary.get('continue', 0))} | "
+        f"放弃 {_safe_int(summary.get('dismiss', 0))} | 冲动打开 {_safe_int(summary.get('impulse_opens', 0))} | "
         f"已记录 {_format_duration(tracked_seconds)}"
     )
     review_line = (
-        f"复盘：完成 {int(summary.get('review_completed', 0))} | "
-        f"跑偏 {int(summary.get('review_drifted', 0))} | "
-        f"没必要 {int(summary.get('review_unnecessary', 0))}"
+        f"复盘：完成 {_safe_int(summary.get('review_completed', 0))} | "
+        f"跑偏 {_safe_int(summary.get('review_drifted', 0))} | "
+        f"没必要 {_safe_int(summary.get('review_unnecessary', 0))}"
     )
     top_categories_line = "高频类别：" + _format_top_items(
         list(summary.get("top_categories", [])),
@@ -235,7 +243,7 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         target_effectiveness_line,
         high_risk_hours_line,
     ]
-    skipped_rows = int(summary.get("skipped_rows", 0))
+    skipped_rows = _safe_int(summary.get("skipped_rows", 0))
     if skipped_rows > 0:
         lines.append(f"数据提醒：已跳过 {skipped_rows} 条无法读取的历史记录")
     read_error = str(summary.get("read_error", "")).strip()
@@ -243,7 +251,7 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         lines.append(f"数据提醒：历史记录暂时无法读取：{read_error}")
     write_error = str(summary.get("write_error", "")).strip()
     if write_error:
-        write_error_count = int(summary.get("write_error_count", 0))
+        write_error_count = _safe_int(summary.get("write_error_count", 0))
         failure_suffix = f"（已失败 {write_error_count} 次）" if write_error_count > 0 else ""
         lines.append(f"数据提醒：活动记录暂时无法写入：{write_error}{failure_suffix}")
     return "\n".join(lines)
