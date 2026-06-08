@@ -38,7 +38,10 @@ class ConfigStore:
                 raise ConfigLoadError(self.path, str(error)) from error
             return []
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            payload = json.loads(
+                self.path.read_text(encoding="utf-8"),
+                parse_constant=_mark_nonstandard_json_constant,
+            )
         except OSError as error:
             self.last_load_error_count = 1
             raise ConfigLoadError(self.path, str(error)) from error
@@ -55,6 +58,9 @@ class ConfigStore:
         loaded: list[Rule] = []
         for item in rules:
             if not isinstance(item, dict):
+                self.last_load_error_count += 1
+                continue
+            if _contains_nonstandard_json_constant(item):
                 self.last_load_error_count += 1
                 continue
             try:
@@ -93,6 +99,23 @@ def write_json_atomically(path: Path, payload: Any, *, indent: int | None = None
             except OSError:
                 pass
         raise
+
+
+_NONSTANDARD_JSON_CONSTANT = object()
+
+
+def _mark_nonstandard_json_constant(value: str) -> object:
+    return _NONSTANDARD_JSON_CONSTANT
+
+
+def _contains_nonstandard_json_constant(value: Any) -> bool:
+    if value is _NONSTANDARD_JSON_CONSTANT:
+        return True
+    if isinstance(value, dict):
+        return any(_contains_nonstandard_json_constant(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_contains_nonstandard_json_constant(item) for item in value)
+    return False
 
 
 def config_path_for(data_dir: Path) -> Path:
