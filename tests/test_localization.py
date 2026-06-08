@@ -221,6 +221,64 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 1)
 
+    def test_config_store_load_skips_rule_rows_with_fractional_integer_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "坏规则",
+      "process_name": "Broken.exe",
+      "delay_seconds": 1.5
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_preserves_rule_rows_with_string_integer_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe",
+      "delay_seconds": "12",
+      "cooldown_seconds": "34",
+      "daily_limit": "2"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].delay_seconds, 12)
+            self.assertEqual(loaded[0].cooldown_seconds, 34)
+            self.assertEqual(loaded[0].daily_limit, 2)
+            self.assertEqual(store.last_load_error_count, 0)
+
     def test_config_store_load_skips_rule_rows_with_boolean_numeric_values(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "config.json"

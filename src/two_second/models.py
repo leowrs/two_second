@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, time
 from enum import Enum
+from numbers import Integral
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -207,7 +208,11 @@ def _is_within_active_window(start_text: str, end_text: str, current: time) -> b
 def _strict_int(value: Any) -> int:
     if isinstance(value, bool):
         raise ValueError("boolean is not an integer value")
-    return int(value)
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, str):
+        return int(value)
+    raise ValueError("value is not an integer")
 
 
 def _non_negative_int(value: Any) -> int:
