@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
+from typing import Any
 
 from .models import Rule
 
@@ -29,7 +31,11 @@ class ConfigStore:
     def load(self) -> list[Rule]:
         self.last_load_error_count = 0
         if not self.path.exists():
-            self.save([])
+            try:
+                self.save([])
+            except OSError as error:
+                self.last_load_error_count = 1
+                raise ConfigLoadError(self.path, str(error)) from error
             return []
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
@@ -59,9 +65,34 @@ class ConfigStore:
         return loaded
 
     def save(self, rules: list[Rule]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"rules": [rule.to_dict() for rule in rules]}
-        self.path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_json_atomically(self.path, payload, indent=2)
+
+
+def write_json_atomically(path: Path, payload: Any, *, indent: int | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            delete=False,
+            dir=path.parent,
+            prefix=f"{path.name}.",
+            suffix=".tmp",
+            encoding="utf-8",
+        ) as handle:
+            temp_path = Path(handle.name)
+            handle.write(json.dumps(payload, indent=indent, ensure_ascii=False))
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp_path.replace(path)
+    except Exception:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def config_path_for(data_dir: Path) -> Path:

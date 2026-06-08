@@ -28,7 +28,7 @@
 - 长时间停留时可按规则再次提醒，结束后可做一次“完成/跑偏/没必要打开”的复盘
 - 规则支持冷却时间、每日上限、临时放行时长、生效时段和放弃时关闭目标进程
 - 放弃时立即写日志，并可按规则选择是否关闭目标进程
-- `config.json`、`interventions.jsonl`、`diagnostics.jsonl` 持久化
+- `config.json`、`trigger_state.json`、`interventions.jsonl`、`diagnostics.jsonl` 持久化
 - 活动记录页显示今日/总计、冲动打开次数、平衡分、Top 类别、Top 目标应用、目标效果和高风险时段
 - 自动化冒烟测试、实时前台验证脚本、PyInstaller 便携打包脚本
 
@@ -54,8 +54,11 @@ two-second --data-dir .\.two_second_data
 `--data-dir` 指向的目录下会生成：
 
 - `config.json`：规则配置
+- `trigger_state.json`：当天触发次数状态，用于渐进等待时间和每日上限
 - `interventions.jsonl`：放弃/继续/停留时长日志
 - `diagnostics.jsonl`：运行诊断事件，实时验证失败时优先查看
+
+`config.json` 和 `trigger_state.json` 会先写入同目录临时文件，再替换正式文件；如果写入中断，旧文件会保留，避免下次启动时因为半截 JSON 丢失规则或触发次数状态。
 
 ## 打包成 Windows 应用
 
@@ -108,8 +111,8 @@ python scripts\verify_live_rule.py --window-title "飞书" --process-name Feishu
 
 说明：
 
-- 这个脚本默认通过仓库里的 `.venv\Scripts\python.exe` 启动 `two_second`。
-- 也就是说，先跑完“快速开始”里的虚拟环境和 `pip install -e .`。
+- 这个脚本会优先通过仓库里的 `.venv\Scripts\python.exe` 启动 `two_second`；如果没有创建虚拟环境，会回退到当前运行脚本的 Python。
+- 建议先跑完“快速开始”里的虚拟环境和 `pip install -e .`，这样实时验证使用的依赖环境最明确。
 - 它会激活目标窗口、自动选择结构化意图类别、自动填写意图、切走目标窗口，并检查日志与诊断事件是否同时出现。
 
 ## 建议的首次手动演示

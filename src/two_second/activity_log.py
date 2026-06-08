@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -22,18 +23,46 @@ class ActivityLogStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.last_skipped_rows = 0
+        self.last_read_error = ""
+        self.last_write_error = ""
+        self.write_error_count = 0
+        self._lock = threading.Lock()
 
     def append(self, entry: LogEntry) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
+        with self._lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                line = json.dumps(entry.to_dict(), ensure_ascii=False) + "\n"
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write(line)
+            except (OSError, TypeError, ValueError) as error:
+                self.last_write_error = str(error)
+                self.write_error_count += 1
+                raise
+            self.last_write_error = ""
 
     def read_recent(self, limit: int = 200) -> list[LogEntry]:
         self.last_skipped_rows = 0
+        self.last_read_error = ""
         if not self.path.exists():
             return []
-        with self.path.open("r", encoding="utf-8") as handle:
-            lines = [line.strip() for line in handle if line.strip()]
+        try:
+            with self._lock:
+                lines = []
+                with self.path.open("rb") as handle:
+                    for raw_line in handle:
+                        if not raw_line.strip():
+                            continue
+                        try:
+                            line = raw_line.decode("utf-8").strip()
+                        except UnicodeDecodeError:
+                            self.last_skipped_rows += 1
+                            continue
+                        if line:
+                            lines.append(line)
+        except OSError as error:
+            self.last_read_error = str(error)
+            return []
         entries: list[LogEntry] = []
         for line in lines[-limit:]:
             try:
@@ -110,6 +139,9 @@ class ActivityLogStore:
                 1 for entry in entries if entry.intention_category in IMPULSE_CATEGORIES
             ),
             "skipped_rows": self.last_skipped_rows,
+            "read_error": self.last_read_error,
+            "write_error": self.last_write_error,
+            "write_error_count": self.write_error_count,
         }
 
 

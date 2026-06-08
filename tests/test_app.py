@@ -12,6 +12,22 @@ from two_second.models import Rule
 
 
 class AppStartupTests(unittest.TestCase):
+    def test_run_app_reports_data_dir_creation_failure_before_starting_ui(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir) / "missing" / "nested"
+
+            with patch.object(Path, "mkdir", side_effect=OSError("access denied")):
+                with patch("two_second.app._show_startup_error") as show_error:
+                    with patch("two_second.ui.tk.Tk") as root_cls:
+                        with self.assertRaises(SystemExit) as raised:
+                            run_app(data_dir)
+
+            self.assertEqual(raised.exception.code, 2)
+            show_error.assert_called_once()
+            self.assertIn("数据目录无法创建", show_error.call_args.args[0])
+            self.assertIn("access denied", show_error.call_args.args[0])
+            root_cls.assert_not_called()
+
     def test_run_app_reports_corrupt_config_before_starting_ui(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             data_dir = Path(temp_dir)
@@ -33,6 +49,49 @@ class AppStartupTests(unittest.TestCase):
             ]
             self.assertEqual(diagnostics[0]["event"], "config_load_failed")
             self.assertEqual(diagnostics[0]["path"], str(data_dir / "config.json"))
+
+    def test_run_app_reports_missing_config_initial_write_failure_before_starting_ui(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+
+            with patch("two_second.config.write_json_atomically", side_effect=OSError("disk full")):
+                with patch("two_second.app._show_config_load_error") as show_error:
+                    with patch("two_second.ui.tk.Tk") as root_cls:
+                        with self.assertRaises(SystemExit) as raised:
+                            run_app(data_dir)
+
+            self.assertEqual(raised.exception.code, 2)
+            show_error.assert_called_once()
+            root_cls.assert_not_called()
+
+            diagnostics_path = data_dir / "diagnostics.jsonl"
+            diagnostics = [
+                json.loads(line)
+                for line in diagnostics_path.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(diagnostics[0]["event"], "config_load_failed")
+            self.assertEqual(diagnostics[0]["path"], str(data_dir / "config.json"))
+            self.assertIn("disk full", diagnostics[0]["reason"])
+
+    def test_run_app_shows_user_visible_corrupt_config_details(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            config_path = data_dir / "config.json"
+            config_path.write_text('{"rules": [', encoding="utf-8")
+
+            with patch("two_second.app.messagebox.showerror") as show_error:
+                with patch("two_second.ui.tk.Tk") as root_cls:
+                    with self.assertRaises(SystemExit) as raised:
+                        run_app(data_dir)
+
+            self.assertEqual(raised.exception.code, 2)
+            root_cls.assert_not_called()
+            show_error.assert_called_once()
+            title, body = show_error.call_args.args
+            self.assertEqual(title, "配置文件无法读取")
+            self.assertIn("无法读取配置文件", body)
+            self.assertIn(str(config_path), body)
+            self.assertIn("JSON 格式无效", body)
 
     def test_run_app_does_not_preload_config_before_constructing_ui(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

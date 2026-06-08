@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +10,22 @@ from unittest.mock import patch
 
 from two_second.activity_log import ActivityLogStore
 from two_second.models import LogEntry
+
+
+class RecordingLock:
+    def __init__(self) -> None:
+        self.entered = False
+
+    def __enter__(self):
+        self.entered = True
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        return None
+
+
+class UnserializableEntry:
+    def to_dict(self) -> dict[str, object]:
+        return {"lock": threading.Lock()}
 
 
 class ActivityLogStoreTests(unittest.TestCase):
@@ -163,6 +180,176 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(len(entries), 1)
             self.assertEqual(store.last_skipped_rows, 1)
 
+    def test_read_recent_reports_file_read_error_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_text("", encoding="utf-8")
+            store = ActivityLogStore(path)
+
+            with patch.object(Path, "open", side_effect=OSError("locked")):
+                entries = store.read_recent()
+
+            self.assertEqual(entries, [])
+            self.assertEqual(store.last_read_error, "locked")
+
+    def test_read_recent_skips_invalid_utf8_rows_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_bytes(
+                b'{"timestamp":"2026-04-21T18:00:00","rule_id":"rule-1",'
+                b'"rule_name":"Feishu","process_name":"Feishu.exe","pid":1,'
+                b'"decision":"dismiss"}\n'
+                b"\xe4"
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent()
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].rule_id, "rule-1")
+            self.assertEqual(store.last_skipped_rows, 1)
+            self.assertEqual(store.last_read_error, "")
+
+    def test_append_uses_lock_to_guard_file_write(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            lock = RecordingLock()
+            store._lock = lock
+
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:00:00",
+                    rule_id="rule-1",
+                    rule_name="飞书提醒",
+                    process_name="Feishu.exe",
+                    process_path="D:/Feishu/Feishu.exe",
+                    pid=1,
+                    decision="dismiss",
+                    terminated=False,
+                )
+            )
+
+            self.assertTrue(lock.entered)
+
+    def test_append_records_write_error_and_reraises(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+
+            with patch.object(Path, "open", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    store.append(
+                        LogEntry(
+                            timestamp="2026-04-21T18:00:00",
+                            rule_id="rule-1",
+                            rule_name="飞书提醒",
+                            process_name="Feishu.exe",
+                            process_path="D:/Feishu/Feishu.exe",
+                            pid=1,
+                            decision="dismiss",
+                            terminated=False,
+                        )
+                    )
+
+            self.assertEqual(store.last_write_error, "disk full")
+            self.assertEqual(store.write_error_count, 1)
+
+    def test_append_records_serialization_error_and_reraises(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+
+            with self.assertRaises(TypeError):
+                store.append(UnserializableEntry())
+
+            self.assertIn("not JSON serializable", store.last_write_error)
+            self.assertEqual(store.write_error_count, 1)
+
+    def test_append_clears_stale_write_error_after_success(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+
+            with patch.object(Path, "open", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    store.append(
+                        LogEntry(
+                            timestamp="2026-04-21T18:00:00",
+                            rule_id="rule-1",
+                            rule_name="飞书提醒",
+                            process_name="Feishu.exe",
+                            process_path="D:/Feishu/Feishu.exe",
+                            pid=1,
+                            decision="dismiss",
+                            terminated=False,
+                        )
+                    )
+
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:01:00",
+                    rule_id="rule-1",
+                    rule_name="飞书提醒",
+                    process_name="Feishu.exe",
+                    process_path="D:/Feishu/Feishu.exe",
+                    pid=2,
+                    decision="dismiss",
+                    terminated=False,
+                )
+            )
+
+            self.assertEqual(store.last_write_error, "")
+            self.assertEqual(store.write_error_count, 1)
+
+    def test_read_recent_uses_lock_to_guard_file_read(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_text("", encoding="utf-8")
+            store = ActivityLogStore(path)
+            lock = RecordingLock()
+            store._lock = lock
+
+            store.read_recent()
+
+            self.assertTrue(lock.entered)
+
+    def test_append_serializes_concurrent_writes_as_complete_jsonl_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            store = ActivityLogStore(path)
+
+            threads = [
+                threading.Thread(
+                    target=store.append,
+                    args=(
+                        LogEntry(
+                            timestamp=f"2026-04-21T18:{index:02d}:00",
+                            rule_id=f"rule-{index}",
+                            rule_name="飞书提醒",
+                            process_name="Feishu.exe",
+                            process_path="D:/Feishu/Feishu.exe",
+                            pid=index,
+                            decision="dismiss",
+                            terminated=False,
+                            intention=f"第 {index} 条",
+                            intention_category="看通知",
+                        ),
+                    ),
+                )
+                for index in range(20)
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+            rows = [
+                json.loads(line)
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+
+            self.assertEqual(len(rows), 20)
+            self.assertEqual({row["pid"] for row in rows}, set(range(20)))
+            self.assertEqual({row["intention"] for row in rows}, {f"第 {index} 条" for index in range(20)})
+
     def test_summarize_reports_skipped_corrupt_rows(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"
@@ -190,6 +377,42 @@ class ActivityLogStoreTests(unittest.TestCase):
 
             self.assertEqual(summary["total"], 1)
             self.assertEqual(summary["skipped_rows"], 1)
+
+    def test_summarize_reports_read_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_text("", encoding="utf-8")
+            store = ActivityLogStore(path)
+
+            with patch.object(Path, "open", side_effect=OSError("locked")):
+                summary = store.summarize()
+
+            self.assertEqual(summary["total"], 0)
+            self.assertEqual(summary["read_error"], "locked")
+
+    def test_summarize_reports_write_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+
+            with patch.object(Path, "open", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    store.append(
+                        LogEntry(
+                            timestamp="2026-04-21T18:00:00",
+                            rule_id="rule-1",
+                            rule_name="飞书提醒",
+                            process_name="Feishu.exe",
+                            process_path="D:/Feishu/Feishu.exe",
+                            pid=1,
+                            decision="dismiss",
+                            terminated=False,
+                        )
+                    )
+
+            summary = store.summarize()
+
+            self.assertEqual(summary["write_error"], "disk full")
+            self.assertEqual(summary["write_error_count"], 1)
 
     def test_summarize_returns_top_categories_targets_and_impulse_opens(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

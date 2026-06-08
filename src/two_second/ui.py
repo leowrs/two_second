@@ -30,6 +30,7 @@ from .models import (
     SESSION_OUTCOME_UNNECESSARY,
     SUPPORTED_INTENTION_CATEGORIES,
     SUPPORTED_SESSION_OUTCOMES,
+    _normalize_path,
 )
 from .monitor import ForegroundWindowMonitor, ProcessMonitor
 from .process_control import PsutilProcessController
@@ -99,7 +100,7 @@ def _is_valid_time_text(value: str) -> bool:
 
 
 def _normalize_rule_target(process_name: str, process_path: str) -> tuple[str, str]:
-    normalized_path = process_path.strip().replace("/", "\\").lower()
+    normalized_path = _normalize_path(process_path)
     normalized_name = process_name.strip().lower() or Path(process_path).name.strip().lower()
     return normalized_name, normalized_path
 
@@ -237,6 +238,14 @@ def _build_summary_text(summary: dict[str, object]) -> str:
     skipped_rows = int(summary.get("skipped_rows", 0))
     if skipped_rows > 0:
         lines.append(f"数据提醒：已跳过 {skipped_rows} 条无法读取的历史记录")
+    read_error = str(summary.get("read_error", "")).strip()
+    if read_error:
+        lines.append(f"数据提醒：历史记录暂时无法读取：{read_error}")
+    write_error = str(summary.get("write_error", "")).strip()
+    if write_error:
+        write_error_count = int(summary.get("write_error_count", 0))
+        failure_suffix = f"（已失败 {write_error_count} 次）" if write_error_count > 0 else ""
+        lines.append(f"数据提醒：活动记录暂时无法写入：{write_error}{failure_suffix}")
     return "\n".join(lines)
 
 
@@ -668,6 +677,7 @@ class TwoSecondApp:
         self.diagnostics = diagnostics
         self.rules = self.config_store.load()
         self.selected_rule_id: str | None = None
+        self._closing = False
 
         self.root = tk.Tk()
         self.root.title("two_second")
@@ -680,6 +690,7 @@ class TwoSecondApp:
         self.active_session_var = tk.StringVar(value="当前没有正在记录的会话")
 
         self._event_queue: queue.Queue[MonitorEvent] = queue.Queue()
+        self._pending_process_event: MonitorEvent | None = None
         self._monitor = ProcessMonitor(
             self._event_queue.put,
             poll_interval=0.75,
@@ -990,8 +1001,10 @@ class TwoSecondApp:
         if not new_rules:
             self.status_var.set(f"{pack.label} 已经添加过，无需重复添加。")
             return
-        self.rules.extend(new_rules)
-        self.config_store.save(self.rules)
+        candidate_rules = [*self.rules, *new_rules]
+        if not self._try_save_rules(candidate_rules, "add_default_rule_pack"):
+            return
+        self.rules = candidate_rules
         self._refresh_rule_table()
         self.rule_table.selection_set(new_rules[0].id)
         self.selected_rule_id = new_rules[0].id
@@ -1092,13 +1105,17 @@ class TwoSecondApp:
             return
 
         existing = next((index for index, item in enumerate(self.rules) if item.id == rule.id), None)
+        candidate_rules = list(self.rules)
         if existing is None:
-            self.rules.append(rule)
-            self.status_var.set(f"已保存新规则：{rule.name}")
+            candidate_rules.append(rule)
+            success_status = f"已保存新规则：{rule.name}"
         else:
-            self.rules[existing] = rule
-            self.status_var.set(f"已更新规则：{rule.name}")
-        self.config_store.save(self.rules)
+            candidate_rules[existing] = rule
+            success_status = f"已更新规则：{rule.name}"
+        if not self._try_save_rules(candidate_rules, "save_rule"):
+            return
+        self.rules = candidate_rules
+        self.status_var.set(success_status)
         self._refresh_rule_table()
         self.rule_table.selection_set(rule.id)
         self.selected_rule_id = rule.id
@@ -1106,8 +1123,10 @@ class TwoSecondApp:
     def delete_rule(self) -> None:
         if not self.selected_rule_id:
             return
-        self.rules = [rule for rule in self.rules if rule.id != self.selected_rule_id]
-        self.config_store.save(self.rules)
+        candidate_rules = [rule for rule in self.rules if rule.id != self.selected_rule_id]
+        if not self._try_save_rules(candidate_rules, "delete_rule"):
+            return
+        self.rules = candidate_rules
         self._refresh_rule_table()
         self.clear_form()
         self.status_var.set("规则已删除")
@@ -1123,14 +1142,30 @@ class TwoSecondApp:
         payload = rule.to_dict()
         payload["temporary_exception_until"] = until_at.isoformat(timespec="seconds")
         updated_rule = Rule.create(**payload)
-        self.rules = [updated_rule if item.id == updated_rule.id else item for item in self.rules]
-        self.config_store.save(self.rules)
+        candidate_rules = [updated_rule if item.id == updated_rule.id else item for item in self.rules]
+        if not self._try_save_rules(candidate_rules, "snooze_rule"):
+            return
+        self.rules = candidate_rules
         self._refresh_rule_table()
         self.rule_table.selection_set(updated_rule.id)
         self.selected_rule_id = updated_rule.id
         self.status_var.set(
             f"已临时放行 {max(1, rule.snooze_minutes)} 分钟：{updated_rule.name}，到 {until_at.strftime('%H:%M:%S')}"
         )
+
+    def _try_save_rules(self, rules: list[Rule], operation: str) -> bool:
+        try:
+            self.config_store.save(rules)
+        except OSError as error:
+            reason = str(error)
+            self.diagnostics and self.diagnostics.log(
+                "local_data_write_failed",
+                operation=operation,
+                reason=reason,
+            )
+            self.status_var.set(f"配置暂时无法保存：{reason}。请检查数据目录权限或磁盘空间。")
+            return False
+        return True
 
     def test_rule(self) -> None:
         try:
@@ -1182,12 +1217,34 @@ class TwoSecondApp:
         )
         self.summary_details_var.set(_build_summary_text(summary))
 
+    def _report_local_data_write_error(self, operation: str, error: OSError) -> None:
+        reason = str(error)
+        self.diagnostics and self.diagnostics.log(
+            "local_data_write_failed",
+            operation=operation,
+            reason=reason,
+        )
+        self.status_var.set(f"本地数据暂时无法写入：{reason}。请检查数据目录权限或磁盘空间。")
+        summary = self.log_store.summarize()
+        self.summary_details_var.set(_build_summary_text(summary))
+
     def _drain_process_events(self) -> None:
+        if getattr(self, "_closing", False):
+            return
         refreshed = False
         try:
             while True:
-                event = self._event_queue.get_nowait()
-                entries = self._engine.handle_event(event)
+                event = getattr(self, "_pending_process_event", None)
+                if event is None:
+                    event = self._event_queue.get_nowait()
+                else:
+                    self._pending_process_event = None
+                try:
+                    entries = self._engine.handle_event(event)
+                except OSError as error:
+                    self._pending_process_event = event
+                    self._report_local_data_write_error("process_events", error)
+                    break
                 if entries:
                     refreshed = True
                     self.diagnostics and self.diagnostics.log(
@@ -1211,7 +1268,14 @@ class TwoSecondApp:
         self.root.after(250, self._drain_process_events)
 
     def _refresh_active_session_status(self) -> None:
-        entries = self._engine.check_active_session(datetime.now())
+        if getattr(self, "_closing", False):
+            return
+        try:
+            entries = self._engine.check_active_session(datetime.now())
+        except OSError as error:
+            self._report_local_data_write_error("active_session_status", error)
+            self.root.after(500, self._refresh_active_session_status)
+            return
         if entries:
             self.refresh_logs()
             latest = entries[-1]
@@ -1237,16 +1301,44 @@ class TwoSecondApp:
         self.root.after(500, self._refresh_active_session_status)
 
     def start_monitoring(self) -> None:
-        self._monitor.start()
-        self._foreground_monitor.start()
+        try:
+            self._monitor.start()
+            self._foreground_monitor.start()
+        except Exception as error:
+            self._stop_monitors("start_monitoring")
+            self.monitor_button.configure(text="开始监控")
+            reason = str(error)
+            self.diagnostics and self.diagnostics.log(
+                "monitoring_start_failed",
+                reason=reason,
+            )
+            self.status_var.set(f"监控启动失败：{reason}。请查看诊断日志。")
+            return
         self.monitor_button.configure(text="停止监控")
-        self.status_var.set("正在监控应用启动和前台切换")
+        startup_warnings = [
+            warning
+            for warning in (
+                getattr(self._monitor, "startup_warning", ""),
+                getattr(self._foreground_monitor, "startup_warning", ""),
+            )
+            if str(warning).strip()
+        ]
+        if startup_warnings:
+            self.status_var.set(
+                "监控已启动，但初始状态读取不完整："
+                + "；".join(str(warning).strip() for warning in startup_warnings)
+                + "。后续轮询会继续恢复，请查看诊断日志。"
+            )
+        else:
+            self.status_var.set("正在监控应用启动和前台切换")
 
     def stop_monitoring(self) -> None:
-        self._monitor.stop()
-        self._foreground_monitor.stop()
+        stop_error = self._stop_monitors("stop_monitoring")
         self.monitor_button.configure(text="开始监控")
-        self.status_var.set("监控已暂停")
+        if stop_error:
+            self.status_var.set(f"监控停止时遇到问题：{stop_error}。请查看诊断日志。")
+        else:
+            self.status_var.set("监控已暂停")
 
     def toggle_monitoring(self) -> None:
         if self._monitor.running:
@@ -1255,6 +1347,27 @@ class TwoSecondApp:
             self.start_monitoring()
 
     def _handle_close(self) -> None:
-        self._monitor.stop()
-        self._foreground_monitor.stop()
+        self._closing = True
+        try:
+            self._engine.finalize_active_session(datetime.now())
+        except OSError as error:
+            self._report_local_data_write_error("finalize_active_session", error)
+        self._stop_monitors("handle_close")
         self.root.destroy()
+
+    def _stop_monitors(self, operation: str) -> str:
+        errors: list[str] = []
+        for monitor in (self._monitor, self._foreground_monitor):
+            try:
+                monitor.stop()
+            except Exception as error:
+                errors.append(str(error))
+        if errors:
+            reason = "; ".join(errors)
+            self.diagnostics and self.diagnostics.log(
+                "monitoring_stop_failed",
+                operation=operation,
+                reason=reason,
+            )
+            return reason
+        return ""

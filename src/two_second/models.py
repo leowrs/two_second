@@ -139,7 +139,12 @@ class ProcessInfo:
 
 
 def _normalize_path(value: str) -> str:
-    return str(value or "").strip().replace("/", "\\").lower()
+    normalized = str(value or "").strip().replace("/", "\\").lower()
+    if normalized.startswith("\\\\?\\unc\\"):
+        return "\\\\" + normalized[len("\\\\?\\unc\\") :]
+    if normalized.startswith("\\\\?\\"):
+        return normalized[len("\\\\?\\") :]
+    return normalized
 
 
 def _parse_rule_datetime(value: str) -> datetime | None:

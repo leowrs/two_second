@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from two_second.__main__ import build_parser
 from two_second.activity_log import ActivityLogStore
@@ -53,6 +55,22 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(loaded[0].prompt_body, "你刚打开了 {app}。现在要完成什么？")
 
+    def test_config_store_failed_replace_keeps_existing_config_readable(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            store = ConfigStore(path)
+            store.save([Rule.create(name="旧规则", process_name="Old.exe")])
+
+            with patch("two_second.config.Path.replace", side_effect=OSError("replace failed")):
+                with self.assertRaises(OSError):
+                    store.save([Rule.create(name="新规则", process_name="New.exe")])
+
+            loaded = store.load()
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "旧规则")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["rules"][0]["name"], "旧规则")
+            self.assertEqual(list(path.parent.glob("config.json.*.tmp")), [])
+
     def test_config_store_load_raises_for_corrupt_json(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "config.json"
@@ -64,6 +82,31 @@ class LocalizationTests(unittest.TestCase):
 
             self.assertEqual(store.last_load_error_count, 1)
             self.assertEqual(raised.exception.path, path)
+
+    def test_config_store_load_wraps_missing_config_initial_write_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            store = ConfigStore(path)
+
+            with patch("two_second.config.write_json_atomically", side_effect=OSError("disk full")):
+                with self.assertRaises(ConfigLoadError) as raised:
+                    store.load()
+
+            self.assertEqual(store.last_load_error_count, 1)
+            self.assertEqual(raised.exception.path, path)
+            self.assertIn("disk full", raised.exception.reason)
+
+    def test_config_store_load_reports_invalid_utf8_as_invalid_json(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_bytes(b'{"rules": []}\n\xe4')
+            store = ConfigStore(path)
+
+            with self.assertRaises(ConfigLoadError) as raised:
+                store.load()
+
+            self.assertEqual(store.last_load_error_count, 1)
+            self.assertEqual(raised.exception.reason, "JSON 格式无效")
 
     def test_config_store_load_raises_for_non_object_payload(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

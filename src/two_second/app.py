@@ -17,7 +17,11 @@ from .ui import TwoSecondApp
 
 
 def run_app(data_dir: Path) -> None:
-    data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        _show_startup_error(f"数据目录无法创建：{data_dir}\n\n原因：{error}")
+        raise SystemExit(2) from error
     diagnostics = DiagnosticsLogger(diagnostics_path_for(data_dir))
     config_store = ConfigStore(config_path_for(data_dir))
     try:
@@ -31,6 +35,14 @@ def run_app(data_dir: Path) -> None:
         _show_config_load_error(error)
         raise SystemExit(2) from error
     app.run()
+
+
+def _show_startup_error(message: str) -> None:
+    try:
+        messagebox.showerror("two_second 无法启动", message)
+    except Exception:
+        print(message, file=sys.stderr)
+        return
 
 
 def _show_config_load_error(error: ConfigLoadError) -> None:
