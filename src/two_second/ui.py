@@ -150,9 +150,10 @@ def _safe_int(value: object, default: int = 0) -> int:
     if isinstance(value, bool):
         return default
     try:
-        return int(value)
+        parsed = int(value)
     except (TypeError, ValueError, OverflowError):
         return default
+    return parsed if parsed >= 0 else default
 
 
 def _format_top_items(items: list[dict[str, object]], label_key: str, empty_label: str) -> str:
