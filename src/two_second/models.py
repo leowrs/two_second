@@ -252,6 +252,9 @@ class LogEntry:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "LogEntry":
+        duration_seconds = _strict_int(data.get("duration_seconds", 0))
+        if duration_seconds < 0:
+            raise ValueError("duration_seconds must be non-negative")
         return cls(
             timestamp=str(data["timestamp"]),
             rule_id=str(data["rule_id"]),
@@ -266,5 +269,5 @@ class LogEntry:
             session_outcome=str(data.get("session_outcome", "")),
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
-            duration_seconds=_strict_int(data.get("duration_seconds", 0)),
+            duration_seconds=duration_seconds,
         )
