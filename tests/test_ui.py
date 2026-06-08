@@ -69,6 +69,14 @@ class OverlayLogicTests(unittest.TestCase):
 
         overlay._countdown_complete = True
         overlay._refresh_continue_state()
+        self.assertEqual(overlay._continue_button.state, "disabled")
+        self.assertEqual(
+            overlay._validation_var.get(),
+            "继续前先写清楚当前要做的事。",
+        )
+
+        overlay._intention_var.set("回复老板一条消息")
+        overlay._refresh_continue_state()
         self.assertEqual(overlay._continue_button.state, "normal")
         self.assertEqual(
             overlay._validation_var.get(),
@@ -100,6 +108,34 @@ class OverlayLogicTests(unittest.TestCase):
         overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[-1])
         overlay._choose(Decision.DISMISS)
         self.assertEqual(overlay._response.intention_category, SUPPORTED_INTENTION_CATEGORIES[-1])
+
+    def test_continue_requires_text_intention_but_dismiss_does_not(self) -> None:
+        overlay = self._make_overlay()
+        overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[1])
+        overlay._countdown_complete = True
+
+        overlay._choose(Decision.CONTINUE)
+        self.assertIsNone(overlay._response)
+        self.assertEqual(
+            overlay._validation_var.get(),
+            "继续前先写清楚当前要做的事。",
+        )
+
+        overlay._choose(Decision.DISMISS)
+        self.assertIsNotNone(overlay._response)
+        assert overlay._response is not None
+        self.assertEqual(overlay._response.decision, Decision.DISMISS)
+        self.assertEqual(overlay._response.intention, "")
+
+    def test_quick_intention_fills_text_and_refreshes_continue_state(self) -> None:
+        overlay = self._make_overlay()
+        overlay._category_var.set(SUPPORTED_INTENTION_CATEGORIES[2])
+        overlay._countdown_complete = True
+
+        overlay._apply_quick_intention("查一条通知")
+
+        self.assertEqual(overlay._intention_var.get(), "查一条通知")
+        self.assertEqual(overlay._continue_button.state, "normal")
 
 
 class UiFormattingTests(unittest.TestCase):

@@ -36,6 +36,8 @@ from .process_control import PsutilProcessController
 from .rule_packs import DEFAULT_RULE_PACK_ID, RULE_PACKS, build_rule_pack_rules
 from .rule_templates import RULE_TEMPLATES, apply_rule_template, find_rule_template_by_label
 
+QUICK_INTENTIONS = ("回一条消息", "查一条通知", "发一个文件", "处理急事")
+
 
 def _format_prompt(template: str, process: ProcessInfo) -> str:
     return (
@@ -260,7 +262,7 @@ class InterventionOverlay(tk.Toplevel):
         screen_width = self.winfo_screenwidth()
         screen_height = self.winfo_screenheight()
         card_width = min(860, max(740, screen_width - 180))
-        card_height = min(500, max(420, screen_height - 220))
+        card_height = min(560, max(500, screen_height - 180))
 
         card = tk.Frame(self, bg="#111827", bd=0, highlightthickness=0)
         card.place(relx=0.5, rely=0.5, anchor="center", width=card_width, height=card_height)
@@ -315,7 +317,7 @@ class InterventionOverlay(tk.Toplevel):
 
         prompt = tk.Label(
             card,
-            text="先选这次打开的类别，再补充具体要做什么（可选）。",
+            text="先选这次打开的类别，再写清楚具体要做什么。",
             fg="#e5e7eb",
             bg="#111827",
             font=("Segoe UI", 12, "bold"),
@@ -324,7 +326,7 @@ class InterventionOverlay(tk.Toplevel):
 
         prompt_hint = tk.Label(
             card,
-            text="先用固定类别标记这次打开，再按需写下更具体的目标。",
+            text="继续前必须写下具体目标；如果决定放弃，可以只选择类别。",
             fg="#94a3b8",
             bg="#111827",
             font=("Segoe UI", 10),
@@ -357,7 +359,7 @@ class InterventionOverlay(tk.Toplevel):
 
         detail_label = tk.Label(
             card,
-            text="具体要做什么（可选）",
+            text="具体要做什么（继续前必填）",
             fg="#e5e7eb",
             bg="#111827",
             font=("Segoe UI", 11, "bold"),
@@ -379,6 +381,23 @@ class InterventionOverlay(tk.Toplevel):
         self._intention_entry.bind("<Return>", self._handle_return_key)
         if self._auto_intention:
             self._intention_var.set(self._auto_intention)
+
+        quick_row = tk.Frame(card, bg="#111827")
+        quick_row.pack(anchor="w", padx=74, pady=(8, 0))
+        for action in QUICK_INTENTIONS:
+            tk.Button(
+                quick_row,
+                text=action,
+                command=lambda value=action: self._apply_quick_intention(value),
+                bg="#1f2937",
+                fg="#e5e7eb",
+                activebackground="#374151",
+                activeforeground="#f9fafb",
+                relief="flat",
+                padx=10,
+                pady=6,
+                font=("Segoe UI", 9, "bold"),
+            ).pack(side="left", padx=(0, 8))
 
         self._validation_var = tk.StringVar(value="先选择一个意图类别。")
         validation = tk.Label(
@@ -457,13 +476,16 @@ class InterventionOverlay(tk.Toplevel):
 
     def _refresh_continue_state(self) -> None:
         category = self._current_category()
-        ready = self._countdown_complete and bool(category)
+        intention = self._current_intention()
+        ready = self._countdown_complete and bool(category) and bool(intention)
         self._continue_button.configure(state="normal" if ready else "disabled")
         if not category:
             self._validation_var.set("先选择一个意图类别。")
         elif not self._countdown_complete:
             remaining_seconds = max(0, (self._remaining_ms + 999) // 1000)
             self._validation_var.set(f"已选“{category}”。再等 {remaining_seconds} 秒，然后继续。")
+        elif not intention:
+            self._validation_var.set("继续前先写清楚当前要做的事。")
         else:
             self._validation_var.set("可以继续了。继续后会开始记录这次前台使用时长。")
 
@@ -471,6 +493,10 @@ class InterventionOverlay(tk.Toplevel):
         self._refresh_continue_state()
 
     def _handle_intention_change(self, _event: object) -> None:
+        self._refresh_continue_state()
+
+    def _apply_quick_intention(self, intention: str) -> None:
+        self._intention_var.set(intention)
         self._refresh_continue_state()
 
     def _handle_return_key(self, _event: object) -> str | None:
@@ -497,6 +523,10 @@ class InterventionOverlay(tk.Toplevel):
         intention = self._current_intention()
         if not category:
             self._validation_var.set("先选择一个意图类别，再决定是否继续。")
+            return
+        if decision == Decision.CONTINUE and not intention:
+            self._validation_var.set("继续前先写清楚当前要做的事。")
+            self._refresh_continue_state()
             return
         self._response = InterventionResponse(
             decision=decision,
@@ -809,7 +839,7 @@ class TwoSecondApp:
 
         example = ttk.Label(
             form,
-            text="提示正文支持 {app} 和 {path}。弹窗中继续前必须先选择意图类别，可选填写更具体的文字意图。",
+            text="提示正文支持 {app} 和 {path}。弹窗中继续前必须选择类别并填写具体意图，放弃可只选类别。",
             foreground="#475569",
         )
         example.grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))

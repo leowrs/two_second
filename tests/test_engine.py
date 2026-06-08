@@ -525,7 +525,7 @@ class EngineTests(unittest.TestCase):
                 monitor._stop_event.set()
                 return ProcessInfo(pid=35, name="Slack.exe")
 
-        monitor = ForegroundWindowMonitor(events.append, poll_interval=0.001)
+        monitor = ForegroundWindowMonitor(events.append, poll_interval=0.001, stability_seconds=0)
         with patch("two_second.monitor.current_foreground_process", side_effect=fake_current_foreground_process):
             monitor.start()
             monitor._thread.join(timeout=1)
