@@ -132,6 +132,42 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].intention_category, "看通知")
             self.assertEqual(store.last_skipped_rows, 1)
 
+    def test_read_recent_skips_jsonl_rows_with_nonstandard_json_constants(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=True,
+                intention_category="看通知",
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + '{"timestamp":"2026-04-21T18:01:00","rule_id":NaN,'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":4321,"decision":"continue","terminated":false}\n'
+                + '{"timestamp":"2026-04-21T18:02:00","rule_id":"rule-2",'
+                + '"rule_name":Infinity,"process_name":"Feishu.exe",'
+                + '"pid":4322,"decision":"dismiss","terminated":false}\n'
+                + '{"timestamp":"2026-04-21T18:03:00","rule_id":"rule-3",'
+                + '"rule_name":"飞书提醒","process_name":-Infinity,'
+                + '"pid":4323,"decision":"dismiss","terminated":false}\n',
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].rule_id, "rule-1")
+            self.assertEqual(store.last_skipped_rows, 3)
+
     def test_read_recent_limit_counts_valid_rows_after_skipping_corrupt_recent_rows(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"

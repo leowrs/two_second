@@ -68,7 +68,11 @@ class ActivityLogStore:
         entries: list[LogEntry] = []
         for line in reversed(lines):
             try:
-                entries.append(LogEntry.from_dict(json.loads(line)))
+                entries.append(
+                    LogEntry.from_dict(
+                        json.loads(line, parse_constant=_reject_nonstandard_json_constant)
+                    )
+                )
             except (KeyError, TypeError, ValueError, OverflowError, json.JSONDecodeError):
                 self.last_skipped_rows += 1
                 continue
@@ -147,6 +151,10 @@ class ActivityLogStore:
             "write_error": self.last_write_error,
             "write_error_count": self.write_error_count,
         }
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError(f"unsupported JSON constant: {value}")
 
 
 def _entry_counts_for_date(entry: LogEntry, target_date: date) -> bool:
