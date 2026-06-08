@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from two_second.models import MonitorEventKind, ProcessInfo
-from two_second.monitor import ForegroundStabilizer, ForegroundWindowMonitor, ProcessMonitor
+from two_second.monitor import ForegroundStabilizer, ForegroundWindowMonitor, ProcessMonitor, snapshot_processes
 
 
 class StopAfterSleep:
@@ -58,6 +58,28 @@ class RecordingThread:
 
     def join(self, timeout: float | None = None) -> None:
         return None
+
+
+class FakePsutilProcess:
+    def __init__(self, info: dict[str, object]) -> None:
+        self.info = info
+
+
+class SnapshotProcessTests(unittest.TestCase):
+    def test_snapshot_processes_skips_rows_with_unusable_pid_values(self) -> None:
+        with patch(
+            "two_second.monitor.psutil.process_iter",
+            return_value=[
+                FakePsutilProcess({"pid": "not-a-pid", "name": "Broken.exe", "exe": "C:/Broken.exe"}),
+                FakePsutilProcess({"pid": None, "name": "MissingPid.exe", "exe": "C:/MissingPid.exe"}),
+                FakePsutilProcess({"pid": 42, "name": "Feishu.exe", "exe": "C:/Feishu.exe"}),
+            ],
+        ):
+            snapshot = snapshot_processes()
+
+        self.assertEqual(list(snapshot), [42])
+        self.assertEqual(snapshot[42].name, "Feishu.exe")
+        self.assertEqual(snapshot[42].exe_path, "C:/Feishu.exe")
 
 
 class ForegroundStabilizerTests(unittest.TestCase):

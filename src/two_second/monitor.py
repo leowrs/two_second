@@ -22,7 +22,7 @@ def snapshot_processes() -> dict[int, ProcessInfo]:
             name = str(info.get("name") or "")
             exe_path = str(info.get("exe") or "")
             snapshot[pid] = ProcessInfo(pid=pid, name=name, exe_path=exe_path)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, KeyError):
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, KeyError, TypeError, ValueError):
             continue
     return snapshot
 
