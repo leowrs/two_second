@@ -288,6 +288,9 @@ class LogEntry:
     def from_dict(cls, data: dict[str, Any]) -> "LogEntry":
         timestamp = str(data["timestamp"])
         _parse_required_datetime(timestamp, "timestamp")
+        rule_id = str(data["rule_id"]).strip()
+        if not rule_id:
+            raise ValueError("rule_id must not be blank")
         duration_seconds = _strict_int(data.get("duration_seconds", 0))
         if duration_seconds < 0:
             raise ValueError("duration_seconds must be non-negative")
@@ -305,7 +308,7 @@ class LogEntry:
         _validate_optional_datetime_window(usage_started_at, usage_ended_at, "usage")
         return cls(
             timestamp=timestamp,
-            rule_id=str(data["rule_id"]),
+            rule_id=rule_id,
             rule_name=str(data["rule_name"]),
             process_name=str(data["process_name"]),
             process_path=str(data.get("process_path", "")),
