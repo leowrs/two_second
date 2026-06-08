@@ -1021,6 +1021,21 @@ class UiFormattingTests(unittest.TestCase):
         self.assertIn("数据提醒：活动记录暂时无法写入：disk full", text)
         self.assertNotIn("已失败", text)
 
+    def test_build_summary_text_falls_back_for_malformed_collection_values(self) -> None:
+        text = _build_summary_text(
+            _empty_summary(
+                top_categories={"category": "回复消息", "count": 1},
+                top_targets=["微信"],
+                target_effectiveness={"target": "微信"},
+                high_risk_hours=[{"label": "22:00-22:59", "impulse_rate": 50}, "bad"],
+            )
+        )
+
+        self.assertIn("高频类别：暂无", text)
+        self.assertIn("高频目标：暂无", text)
+        self.assertIn("目标效果：暂无", text)
+        self.assertIn("高风险时段：22:00-22:59 冲动50% 继续0% 记录0秒", text)
+
     def test_format_target_effectiveness_uses_percentages_and_average_duration(self) -> None:
         text = _format_target_effectiveness(
             [

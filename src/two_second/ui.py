@@ -162,6 +162,12 @@ def _safe_int(value: object, default: int = 0) -> int:
     return parsed if parsed >= 0 else default
 
 
+def _summary_dict_items(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
 def _format_top_items(items: list[dict[str, object]], label_key: str, empty_label: str) -> str:
     if not items:
         return empty_label
@@ -228,20 +234,20 @@ def _build_summary_text(summary: dict[str, object]) -> str:
         f"没必要 {_safe_int(summary.get('review_unnecessary', 0))}"
     )
     top_categories_line = "高频类别：" + _format_top_items(
-        list(summary.get("top_categories", [])),
+        _summary_dict_items(summary.get("top_categories", [])),
         "category",
         "暂无",
     )
     top_targets_line = "高频目标：" + _format_top_items(
-        list(summary.get("top_targets", [])),
+        _summary_dict_items(summary.get("top_targets", [])),
         "target",
         "暂无",
     )
     target_effectiveness_line = "目标效果：" + _format_target_effectiveness(
-        list(summary.get("target_effectiveness", []))
+        _summary_dict_items(summary.get("target_effectiveness", []))
     )
     high_risk_hours_line = "高风险时段：" + _format_high_risk_hours(
-        list(summary.get("high_risk_hours", []))
+        _summary_dict_items(summary.get("high_risk_hours", []))
     )
     lines = [
         today_line,
