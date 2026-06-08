@@ -163,6 +163,32 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
             100,
         )
 
+    def test_resolve_activated_window_pid_treats_infinite_timeout_as_no_wait(self) -> None:
+        calls = 0
+
+        def foreground_reader() -> tuple[int, int, str]:
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise AssertionError("foreground reader should not be polled again")
+            return (123, 200, "Code")
+
+        with (
+            patch.object(verify_live_rule.time, "time", return_value=0.0),
+            patch.object(verify_live_rule.time, "sleep") as sleep,
+        ):
+            self.assertEqual(
+                resolve_activated_window_pid(
+                    "飞书",
+                    fallback_pid=100,
+                    foreground_reader=foreground_reader,
+                    timeout=float("inf"),
+                ),
+                100,
+            )
+
+        sleep.assert_not_called()
+
     def test_ensure_process_still_running_raises_when_child_exited(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "two_second 启动后提前退出，退出码：7"):
             ensure_process_still_running(FakeProcess(7), "two_second")

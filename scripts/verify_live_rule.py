@@ -128,7 +128,8 @@ def resolve_activated_window_pid(
     foreground_reader=current_foreground_window,
     timeout: float = 0.5,
 ) -> int:
-    deadline = time.time() + max(0.0, timeout)
+    safe_timeout = timeout if math.isfinite(timeout) and timeout >= 0 else 0.0
+    deadline = time.time() + safe_timeout
     while True:
         foreground = foreground_reader()
         if foreground is not None:
