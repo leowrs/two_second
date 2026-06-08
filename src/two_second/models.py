@@ -184,6 +184,12 @@ def _is_within_active_window(start_text: str, end_text: str, current: time) -> b
     return current_minute >= start or current_minute < end
 
 
+def _strict_int(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("boolean is not an integer value")
+    return int(value)
+
+
 @dataclass(slots=True)
 class InterventionRequest:
     rule: Rule
@@ -246,7 +252,7 @@ class LogEntry:
             rule_name=str(data["rule_name"]),
             process_name=str(data["process_name"]),
             process_path=str(data.get("process_path", "")),
-            pid=int(data["pid"]),
+            pid=_strict_int(data["pid"]),
             decision=str(data["decision"]),
             terminated=bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
@@ -254,5 +260,5 @@ class LogEntry:
             session_outcome=str(data.get("session_outcome", "")),
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
-            duration_seconds=int(data.get("duration_seconds", 0)),
+            duration_seconds=_strict_int(data.get("duration_seconds", 0)),
         )
