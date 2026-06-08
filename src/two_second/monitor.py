@@ -32,10 +32,14 @@ def _strict_pid(value: object) -> int:
     if isinstance(value, bool):
         raise ValueError("boolean is not a pid")
     if isinstance(value, Integral):
-        return int(value)
-    if isinstance(value, str):
-        return int(value)
-    raise ValueError("pid is not an integer")
+        pid = int(value)
+    elif isinstance(value, str):
+        pid = int(value)
+    else:
+        raise ValueError("pid is not an integer")
+    if pid <= 0:
+        raise ValueError("pid must be positive")
+    return pid
 
 
 def detect_new_processes(

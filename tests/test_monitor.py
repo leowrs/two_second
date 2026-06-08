@@ -112,6 +112,21 @@ class SnapshotProcessTests(unittest.TestCase):
         self.assertEqual(list(snapshot), [44])
         self.assertEqual(snapshot[44].name, "Feishu.exe")
 
+    def test_snapshot_processes_skips_non_positive_pid_values(self) -> None:
+        with patch(
+            "two_second.monitor.psutil.process_iter",
+            return_value=[
+                FakePsutilProcess({"pid": 0, "name": "Zero.exe", "exe": "C:/Zero.exe"}),
+                FakePsutilProcess({"pid": -1, "name": "Negative.exe", "exe": "C:/Negative.exe"}),
+                FakePsutilProcess({"pid": "-2", "name": "NegativeString.exe", "exe": "C:/NegativeString.exe"}),
+                FakePsutilProcess({"pid": "44", "name": "Feishu.exe", "exe": "C:/Feishu.exe"}),
+            ],
+        ):
+            snapshot = snapshot_processes()
+
+        self.assertEqual(list(snapshot), [44])
+        self.assertEqual(snapshot[44].name, "Feishu.exe")
+
 
 class ForegroundStabilizerTests(unittest.TestCase):
     def test_stable_foreground_emits_once_after_confirmation(self) -> None:
