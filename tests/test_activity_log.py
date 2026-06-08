@@ -77,6 +77,30 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].intention_category, "")
             self.assertEqual(entries[0].intention, "先看一下")
 
+    def test_read_recent_returns_empty_for_non_positive_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            store = ActivityLogStore(path)
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:00:00",
+                    rule_id="rule-1",
+                    rule_name="飞书提醒",
+                    process_name="Feishu.exe",
+                    process_path="D:/Feishu/Feishu.exe",
+                    pid=1234,
+                    decision="dismiss",
+                    terminated=True,
+                )
+            )
+
+            self.assertEqual(store.read_recent(limit=0), [])
+            self.assertEqual(store.last_skipped_rows, 0)
+            self.assertEqual(store.last_read_error, "")
+            self.assertEqual(store.read_recent(limit=-1), [])
+            self.assertEqual(store.last_skipped_rows, 0)
+            self.assertEqual(store.last_read_error, "")
+
     def test_read_recent_skips_corrupt_jsonl_rows(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"

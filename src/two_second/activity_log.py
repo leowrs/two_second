@@ -44,6 +44,8 @@ class ActivityLogStore:
     def read_recent(self, limit: int = 200) -> list[LogEntry]:
         self.last_skipped_rows = 0
         self.last_read_error = ""
+        if limit <= 0:
+            return []
         if not self.path.exists():
             return []
         try:
