@@ -220,9 +220,15 @@ def _matches_process_identity(item: dict, process_name: str, target_pid: int | N
     if target_pid is None:
         return True
     try:
-        return int(item.get("pid")) == target_pid
+        return _strict_int(item.get("pid")) == target_pid
     except (TypeError, ValueError):
         return False
+
+
+def _strict_int(value: object) -> int:
+    if isinstance(value, bool):
+        raise ValueError("boolean is not an integer value")
+    return int(value)
 
 
 def _normalize_windows_path(value: str) -> str:

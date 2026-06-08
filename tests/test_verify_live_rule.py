@@ -111,6 +111,13 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
             )
         )
 
+    def test_has_overlay_for_process_rejects_boolean_pid_values(self) -> None:
+        diagnostics = [
+            {"event": "overlay_created", "process_name": "Feishu.exe", "pid": True},
+        ]
+
+        self.assertFalse(has_overlay_for_process(diagnostics, "Feishu.exe", target_pid=1))
+
     def test_matching_entries_for_process_requires_matching_pid_when_available(self) -> None:
         entries = [
             {"process_name": "Feishu.exe", "pid": 200, "decision": "dismiss"},
@@ -126,6 +133,13 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
             ),
             [{"process_name": "Feishu.exe", "pid": 100, "decision": "continue"}],
         )
+
+    def test_matching_entries_for_process_rejects_boolean_pid_values(self) -> None:
+        entries = [
+            {"process_name": "Feishu.exe", "pid": True, "decision": "continue"},
+        ]
+
+        self.assertEqual(matching_entries_for_process(entries, "Feishu.exe", target_pid=1), [])
 
     def test_resolve_activated_window_pid_uses_actual_foreground_pid_for_same_title(self) -> None:
         self.assertEqual(
