@@ -163,12 +163,13 @@ def ensure_process_still_running(process: subprocess.Popen, label: str) -> None:
 
 
 def stop_child_process(process: subprocess.Popen, label: str, timeout: float = 3.0) -> None:
+    safe_timeout = timeout if math.isfinite(timeout) and timeout >= 0 else 3.0
     try:
         process.terminate()
     except Exception as error:
         print(f"{label} 终止请求失败：{error}", file=sys.stderr)
     try:
-        process.wait(timeout=timeout)
+        process.wait(timeout=safe_timeout)
         return
     except Exception as error:
         print(f"{label} 等待退出失败，尝试强制结束：{error}", file=sys.stderr)
@@ -177,7 +178,7 @@ def stop_child_process(process: subprocess.Popen, label: str, timeout: float = 3
     except Exception as error:
         print(f"{label} 强制结束失败：{error}", file=sys.stderr)
     try:
-        process.wait(timeout=timeout)
+        process.wait(timeout=safe_timeout)
     except Exception as error:
         print(f"{label} 强制结束后仍未退出：{error}", file=sys.stderr)
 

@@ -216,6 +216,15 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
 
         self.assertEqual(process.calls, ["terminate", "wait:1", "kill", "wait:1"])
 
+    def test_stop_child_process_uses_default_timeout_for_invalid_timeout_values(self) -> None:
+        for timeout in (float("inf"), float("nan"), -1.0):
+            with self.subTest(timeout=timeout):
+                process = FakeTerminatableProcess()
+
+                stop_child_process(process, "two_second", timeout=timeout)
+
+                self.assertEqual(process.calls, ["terminate", "wait:3.0"])
+
     def test_load_jsonl_skips_corrupt_rows_while_polling_live_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "diagnostics.jsonl"
