@@ -421,6 +421,35 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
             ],
         )
 
+    def test_main_rejects_nonfinite_timeout_before_window_lookup(self) -> None:
+        args = self._main_args()
+        args[args.index("--timeout") + 1] = "nan"
+
+        with patch.object(verify_live_rule, "find_visible_window") as find_window:
+            with self.assertRaises(SystemExit) as raised:
+                verify_live_rule.main(args)
+
+        self.assertEqual(raised.exception.code, 2)
+        find_window.assert_not_called()
+
+    def test_main_rejects_invalid_float_timing_args_before_window_lookup(self) -> None:
+        cases = (
+            ("--timeout", "-1"),
+            ("--stay-seconds", "inf"),
+            ("--stay-seconds", "-0.1"),
+        )
+        for option, value in cases:
+            with self.subTest(option=option, value=value):
+                args = self._main_args()
+                args[args.index(option) + 1] = value
+
+                with patch.object(verify_live_rule, "find_visible_window") as find_window:
+                    with self.assertRaises(SystemExit) as raised:
+                        verify_live_rule.main(args)
+
+                self.assertEqual(raised.exception.code, 2)
+                find_window.assert_not_called()
+
     def test_main_orchestrates_live_verification_without_real_processes(self) -> None:
         diagnostics_rows, entry_rows = self._successful_main_rows()
 

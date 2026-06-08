@@ -255,6 +255,18 @@ def _has_positive_duration_seconds(value: object) -> bool:
     return math.isfinite(duration) and duration > 0
 
 
+def _non_negative_finite_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("value must be a number") from error
+    if not math.isfinite(parsed):
+        raise argparse.ArgumentTypeError("value must be finite")
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("value must be non-negative")
+    return parsed
+
+
 def has_overlay_for_process(
     diagnostics: list[dict],
     process_name: str,
@@ -305,7 +317,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--window-title", required=True, help="需要激活的精确窗口标题")
     parser.add_argument("--process-name", required=True, help="要匹配的可执行文件名，例如 Feishu.exe")
     parser.add_argument("--process-path", default="", help="用于精确匹配的完整可执行文件路径")
-    parser.add_argument("--timeout", type=float, default=12.0, help="等待弹窗和日志出现的秒数")
+    parser.add_argument(
+        "--timeout",
+        type=_non_negative_finite_float,
+        default=12.0,
+        help="等待弹窗和日志出现的秒数",
+    )
     parser.add_argument("--decision", choices=["dismiss", "continue"], default="dismiss")
     parser.add_argument(
         "--category",
@@ -316,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--intention", default="完成一次实时验证")
     parser.add_argument(
         "--stay-seconds",
-        type=float,
+        type=_non_negative_finite_float,
         default=2.0,
         help="切走前，让目标应用停留在前台的秒数。",
     )
