@@ -79,13 +79,13 @@ class Rule:
             prompt_body=str(kwargs.get("prompt_body", DEFAULT_PROMPT_BODY)),
             continue_label=str(kwargs.get("continue_label", DEFAULT_CONTINUE_LABEL)),
             dismiss_label=str(kwargs.get("dismiss_label", DEFAULT_DISMISS_LABEL)),
-            delay_seconds=int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
-            cooldown_seconds=int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
-            reintervention_seconds=int(
+            delay_seconds=_strict_int(kwargs.get("delay_seconds", DEFAULT_DELAY_SECONDS)),
+            cooldown_seconds=_strict_int(kwargs.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
+            reintervention_seconds=_strict_int(
                 kwargs.get("reintervention_seconds", DEFAULT_REINTERVENTION_SECONDS)
             ),
-            daily_limit=int(kwargs.get("daily_limit", 0)),
-            snooze_minutes=int(kwargs.get("snooze_minutes", 15)),
+            daily_limit=_strict_int(kwargs.get("daily_limit", 0)),
+            snooze_minutes=_strict_int(kwargs.get("snooze_minutes", 15)),
             active_start_time=str(kwargs.get("active_start_time", "")).strip(),
             active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
