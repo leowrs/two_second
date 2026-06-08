@@ -616,6 +616,30 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
         self.assertIn("继续会话没有写入前台停留时长", str(result["error"]))
         self.assertEqual(result["stopped"], [("handoff", 901, 2), ("two_second", 900, 3)])
 
+    def test_main_rejects_infinite_continue_duration_with_clear_error(self) -> None:
+        result = self._run_main_with_mocks(
+            self._main_args(),
+            diagnostics_rows=[{"event": "overlay_created", "process_name": "Feishu.exe", "pid": 200}],
+            entry_rows=[
+                {
+                    "process_name": "Feishu.exe",
+                    "process_path": "D:/Feishu/Feishu.exe",
+                    "pid": 200,
+                    "decision": "continue",
+                    "intention_category": "回复消息",
+                    "intention": "回复一条紧急消息",
+                    "session_outcome": "完成了",
+                    "duration_seconds": float("inf"),
+                    "timestamp": "2026-06-09T10:00:00",
+                },
+            ],
+            time_values=[100.0, 100.1, 100.2, 100.3],
+        )
+
+        self.assertIsInstance(result["error"], RuntimeError)
+        self.assertIn("继续会话没有写入前台停留时长", str(result["error"]))
+        self.assertEqual(result["stopped"], [("handoff", 901, 2), ("two_second", 900, 3)])
+
     def test_main_rejects_boolean_continue_duration_with_clear_error(self) -> None:
         result = self._run_main_with_mocks(
             self._main_args(),

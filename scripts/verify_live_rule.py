@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import math
 import os
 import subprocess
 import sys
@@ -244,9 +245,10 @@ def _has_positive_duration_seconds(value: object) -> bool:
     if isinstance(value, bool):
         return False
     try:
-        return float(value or 0) > 0
+        duration = float(value or 0)
     except (TypeError, ValueError):
         return False
+    return math.isfinite(duration) and duration > 0
 
 
 def has_overlay_for_process(
