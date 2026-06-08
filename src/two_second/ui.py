@@ -168,6 +168,14 @@ def _summary_dict_items(value: object) -> list[dict[str, object]]:
     return [item for item in value if isinstance(item, dict)]
 
 
+def _non_negative_delay_ms(value: str, default: int = 700) -> int:
+    try:
+        parsed = int(value.strip())
+    except ValueError:
+        return default
+    return parsed if parsed >= 0 else default
+
+
 def _format_top_items(items: list[dict[str, object]], label_key: str, empty_label: str) -> str:
     if not items:
         return empty_label
@@ -648,12 +656,9 @@ class TkInterventionGate(InterventionGate):
         self.root = root
         self._diagnostics = diagnostics
         self._auto_decision = os.environ.get("TWO_SECOND_AUTO_DECISION", "").strip().lower()
-        try:
-            self._auto_decision_delay_ms = int(
-                os.environ.get("TWO_SECOND_AUTO_DECISION_DELAY_MS", "700").strip()
-            )
-        except ValueError:
-            self._auto_decision_delay_ms = 700
+        self._auto_decision_delay_ms = _non_negative_delay_ms(
+            os.environ.get("TWO_SECOND_AUTO_DECISION_DELAY_MS", "700")
+        )
         auto_session_outcome = os.environ.get("TWO_SECOND_AUTO_SESSION_OUTCOME", "").strip()
         self._auto_session_outcome = (
             auto_session_outcome if auto_session_outcome in SUPPORTED_SESSION_OUTCOMES else ""

@@ -15,6 +15,7 @@ from two_second.models import (
 )
 from two_second.ui import (
     InterventionOverlay,
+    TkInterventionGate,
     TwoSecondApp,
     _build_summary_text,
     _display_intention,
@@ -341,6 +342,48 @@ class OverlayLogicTests(unittest.TestCase):
 
         self.assertEqual(overlay._intention_var.get(), "查一条通知")
         self.assertEqual(overlay._continue_button.state, "normal")
+
+
+class TkInterventionGateTests(unittest.TestCase):
+    def test_auto_decision_delay_falls_back_for_negative_values(self) -> None:
+        with patch.dict(
+            "two_second.ui.os.environ",
+            {"TWO_SECOND_AUTO_DECISION_DELAY_MS": "-1"},
+            clear=False,
+        ):
+            gate = TkInterventionGate(object())
+
+        self.assertEqual(gate._auto_decision_delay_ms, 700)
+
+    def test_auto_decision_delay_falls_back_for_nonnumeric_values(self) -> None:
+        with patch.dict(
+            "two_second.ui.os.environ",
+            {"TWO_SECOND_AUTO_DECISION_DELAY_MS": "soon"},
+            clear=False,
+        ):
+            gate = TkInterventionGate(object())
+
+        self.assertEqual(gate._auto_decision_delay_ms, 700)
+
+    def test_auto_decision_delay_allows_zero_values(self) -> None:
+        with patch.dict(
+            "two_second.ui.os.environ",
+            {"TWO_SECOND_AUTO_DECISION_DELAY_MS": "0"},
+            clear=False,
+        ):
+            gate = TkInterventionGate(object())
+
+        self.assertEqual(gate._auto_decision_delay_ms, 0)
+
+    def test_auto_decision_delay_allows_positive_values(self) -> None:
+        with patch.dict(
+            "two_second.ui.os.environ",
+            {"TWO_SECOND_AUTO_DECISION_DELAY_MS": "1200"},
+            clear=False,
+        ):
+            gate = TkInterventionGate(object())
+
+        self.assertEqual(gate._auto_decision_delay_ms, 1200)
 
 
 class AppPollingTests(unittest.TestCase):
