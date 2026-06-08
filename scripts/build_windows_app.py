@@ -14,6 +14,16 @@ SPEC_PATH = ROOT / "two_second.spec"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
 PACKAGE_INIT = ROOT / "src" / "two_second" / "__init__.py"
+WINDOWS_FORBIDDEN_FILENAME_CHARS = set('<>:"/\\|?*')
+
+
+def _validate_archive_version(version: str) -> str:
+    has_forbidden_char = any(
+        char in WINDOWS_FORBIDDEN_FILENAME_CHARS or ord(char) < 32 for char in version
+    )
+    if not version or version != version.strip() or has_forbidden_char:
+        raise ValueError(f"版本号不能作为安全的文件名片段：{PACKAGE_INIT}")
+    return version
 
 
 def load_version() -> str:
@@ -38,7 +48,7 @@ def load_version() -> str:
             value = node.value
 
         if isinstance(value, ast.Constant) and isinstance(value.value, str):
-            return value.value
+            return _validate_archive_version(value.value)
 
     raise ValueError(f"无法读取 __version__ 字面量：{PACKAGE_INIT}")
 

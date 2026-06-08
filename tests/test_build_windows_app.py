@@ -31,6 +31,16 @@ class BuildWindowsAppTests(unittest.TestCase):
             with patch.object(build_windows_app, "PACKAGE_INIT", init_path):
                 self.assertEqual(build_windows_app.load_version(), "2.4.6")
 
+    def test_load_version_accepts_windows_safe_version_literals(self) -> None:
+        for version in ("1.2.3+local", "1!2.0"):
+            with self.subTest(version=version):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    init_path = Path(temp_dir) / "__init__.py"
+                    init_path.write_text(f"__version__ = {version!r}\n", encoding="utf-8")
+
+                    with patch.object(build_windows_app, "PACKAGE_INIT", init_path):
+                        self.assertEqual(build_windows_app.load_version(), version)
+
     def test_load_version_reports_missing_literal_version(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             init_path = Path(temp_dir) / "__init__.py"
@@ -48,6 +58,26 @@ class BuildWindowsAppTests(unittest.TestCase):
             with patch.object(build_windows_app, "PACKAGE_INIT", init_path):
                 with self.assertRaisesRegex(ValueError, "__version__.*__init__\\.py"):
                     build_windows_app.load_version()
+
+    def test_load_version_rejects_path_unsafe_version_literal(self) -> None:
+        for version in (
+            "",
+            " 1.2.3",
+            "1.2.3 ",
+            "../evil",
+            r"..\evil",
+            "1:2",
+            "bad*version",
+            "line\nbreak",
+        ):
+            with self.subTest(version=version):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    init_path = Path(temp_dir) / "__init__.py"
+                    init_path.write_text(f"__version__ = {version!r}\n", encoding="utf-8")
+
+                    with patch.object(build_windows_app, "PACKAGE_INIT", init_path):
+                        with self.assertRaisesRegex(ValueError, "版本号.*文件名"):
+                            build_windows_app.load_version()
 
     def test_build_application_runs_pyinstaller_and_cleans_build_dir_without_zip(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -130,6 +160,69 @@ class BuildWindowsAppTests(unittest.TestCase):
                 patch.object(build_windows_app, "zip_distribution") as zip_distribution,
             ):
                 with self.assertRaisesRegex(FileNotFoundError, "two_second\\.exe"):
+                    build_windows_app.build_application(
+                        clean=False,
+                        make_zip=True,
+                        keep_build=True,
+                    )
+
+            zip_distribution.assert_not_called()
+            self.assertTrue(build_dir.exists())
+
+    def test_build_application_cleans_build_dir_when_version_is_unsafe(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dist_dir = root / "dist"
+            build_dir = root / "build"
+            spec_path = root / "two_second.spec"
+            init_path = root / "__init__.py"
+            dist_dir.mkdir()
+            build_dir.mkdir()
+            init_path.write_text('__version__ = "../evil"\n', encoding="utf-8")
+            (dist_dir / "two_second.exe").write_bytes(b"fake exe")
+
+            with (
+                patch.object(build_windows_app, "ROOT", root),
+                patch.object(build_windows_app, "DIST_DIR", dist_dir),
+                patch.object(build_windows_app, "BUILD_DIR", build_dir),
+                patch.object(build_windows_app, "SPEC_PATH", spec_path),
+                patch.object(build_windows_app, "PACKAGE_INIT", init_path),
+                patch.object(build_windows_app.subprocess, "run") as run,
+                patch.object(build_windows_app, "zip_distribution") as zip_distribution,
+            ):
+                with self.assertRaisesRegex(ValueError, "版本号.*文件名"):
+                    build_windows_app.build_application(
+                        clean=False,
+                        make_zip=True,
+                        keep_build=False,
+                    )
+
+            run.assert_called_once()
+            zip_distribution.assert_not_called()
+            self.assertFalse(build_dir.exists())
+
+    def test_build_application_keeps_build_dir_when_version_is_unsafe_if_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dist_dir = root / "dist"
+            build_dir = root / "build"
+            spec_path = root / "two_second.spec"
+            init_path = root / "__init__.py"
+            dist_dir.mkdir()
+            build_dir.mkdir()
+            init_path.write_text('__version__ = "../evil"\n', encoding="utf-8")
+            (dist_dir / "two_second.exe").write_bytes(b"fake exe")
+
+            with (
+                patch.object(build_windows_app, "ROOT", root),
+                patch.object(build_windows_app, "DIST_DIR", dist_dir),
+                patch.object(build_windows_app, "BUILD_DIR", build_dir),
+                patch.object(build_windows_app, "SPEC_PATH", spec_path),
+                patch.object(build_windows_app, "PACKAGE_INIT", init_path),
+                patch.object(build_windows_app.subprocess, "run"),
+                patch.object(build_windows_app, "zip_distribution") as zip_distribution,
+            ):
+                with self.assertRaisesRegex(ValueError, "版本号.*文件名"):
                     build_windows_app.build_application(
                         clean=False,
                         make_zip=True,
