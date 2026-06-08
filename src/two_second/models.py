@@ -297,10 +297,10 @@ class LogEntry:
         decision = str(data["decision"])
         if decision not in {Decision.CONTINUE.value, Decision.DISMISS.value}:
             raise ValueError("decision must be continue or dismiss")
-        session_outcome = str(data.get("session_outcome", ""))
+        session_outcome = str(data.get("session_outcome", "")).strip()
         if session_outcome not in SUPPORTED_SESSION_OUTCOMES:
             session_outcome = ""
-        intention_category = str(data.get("intention_category", ""))
+        intention_category = str(data.get("intention_category", "")).strip()
         if intention_category not in SUPPORTED_INTENTION_CATEGORIES:
             intention_category = ""
         usage_started_at = str(data.get("usage_started_at", "")).strip()
