@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from numbers import Integral
 
 import psutil
 
@@ -18,13 +19,23 @@ def snapshot_processes() -> dict[int, ProcessInfo]:
     for process in psutil.process_iter(["pid", "name", "exe"]):
         try:
             info = process.info
-            pid = int(info["pid"])
+            pid = _strict_pid(info["pid"])
             name = str(info.get("name") or "")
             exe_path = str(info.get("exe") or "")
             snapshot[pid] = ProcessInfo(pid=pid, name=name, exe_path=exe_path)
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, KeyError, TypeError, ValueError):
             continue
     return snapshot
+
+
+def _strict_pid(value: object) -> int:
+    if isinstance(value, bool):
+        raise ValueError("boolean is not a pid")
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, str):
+        return int(value)
+    raise ValueError("pid is not an integer")
 
 
 def detect_new_processes(

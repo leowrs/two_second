@@ -97,6 +97,21 @@ class SnapshotProcessTests(unittest.TestCase):
         self.assertEqual(snapshot[42].name, "Feishu.exe")
         self.assertEqual(snapshot[42].exe_path, "C:/Feishu.exe")
 
+    def test_snapshot_processes_skips_fractional_and_boolean_pid_values(self) -> None:
+        with patch(
+            "two_second.monitor.psutil.process_iter",
+            return_value=[
+                FakePsutilProcess({"pid": 42.5, "name": "Fractional.exe", "exe": "C:/Fractional.exe"}),
+                FakePsutilProcess({"pid": "43.5", "name": "Decimal.exe", "exe": "C:/Decimal.exe"}),
+                FakePsutilProcess({"pid": True, "name": "Boolean.exe", "exe": "C:/Boolean.exe"}),
+                FakePsutilProcess({"pid": "44", "name": "Feishu.exe", "exe": "C:/Feishu.exe"}),
+            ],
+        ):
+            snapshot = snapshot_processes()
+
+        self.assertEqual(list(snapshot), [44])
+        self.assertEqual(snapshot[44].name, "Feishu.exe")
+
 
 class ForegroundStabilizerTests(unittest.TestCase):
     def test_stable_foreground_emits_once_after_confirmation(self) -> None:
