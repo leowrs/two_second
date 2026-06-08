@@ -197,12 +197,16 @@ def load_jsonl(path: Path) -> list[dict]:
         except UnicodeDecodeError:
             continue
         try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
+            row = json.loads(line, parse_constant=_reject_nonstandard_json_constant)
+        except (ValueError, json.JSONDecodeError):
             continue
         if isinstance(row, dict):
             rows.append(row)
     return rows
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError(f"unsupported JSON constant: {value}")
 
 
 def read_text_for_report(path: Path) -> str:

@@ -232,6 +232,21 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
 
             self.assertEqual(rows, [{"event": "overlay_created", "process_name": "Feishu.exe"}])
 
+    def test_load_jsonl_skips_nonstandard_json_constants_while_polling_live_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "diagnostics.jsonl"
+            path.write_text(
+                '{"event":"overlay_created","pid":NaN}\n'
+                '{"event":"intervention_completed","duration_seconds":Infinity}\n'
+                '{"event":"foreground_changed","duration_seconds":-Infinity}\n'
+                '{"event":"foreground_changed","process_name":"Feishu.exe"}\n',
+                encoding="utf-8",
+            )
+
+            rows = load_jsonl(path)
+
+            self.assertEqual(rows, [{"event": "foreground_changed", "process_name": "Feishu.exe"}])
+
     def test_read_text_for_report_returns_placeholder_when_file_is_unreadable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "diagnostics.jsonl"
