@@ -4,6 +4,7 @@ import os
 import queue
 import tkinter as tk
 from datetime import datetime, timedelta
+from numbers import Integral
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -150,7 +151,12 @@ def _safe_int(value: object, default: int = 0) -> int:
     if isinstance(value, bool):
         return default
     try:
-        parsed = int(value)
+        if isinstance(value, Integral):
+            parsed = int(value)
+        elif isinstance(value, str):
+            parsed = int(value)
+        else:
+            return default
     except (TypeError, ValueError, OverflowError):
         return default
     return parsed if parsed >= 0 else default
