@@ -564,9 +564,12 @@ class InterventionEngine:
         counts: dict[str, int] = {}
         for rule_id, count in raw_counts.items():
             try:
-                counts[str(rule_id)] = _strict_int(count)
+                parsed_count = _strict_int(count)
             except (TypeError, ValueError):
                 continue
+            if parsed_count < 0:
+                continue
+            counts[str(rule_id)] = parsed_count
         return PersistedTriggerCounts(
             counts=counts,
             needs_rebuild="pending_counts" in payload,
