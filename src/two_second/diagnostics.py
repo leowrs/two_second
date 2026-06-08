@@ -16,9 +16,9 @@ class DiagnosticsLogger:
 
     def log(self, event: str, **payload: Any) -> bool:
         entry = {
+            **payload,
             "timestamp": datetime.now().isoformat(timespec="milliseconds"),
             "event": event,
-            **payload,
         }
         with self._lock:
             try:

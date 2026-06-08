@@ -30,6 +30,19 @@ class DiagnosticsLoggerTests(unittest.TestCase):
             self.assertEqual(payload["reason"], "JSON 格式无效")
             self.assertIn("timestamp", payload)
 
+    def test_diagnostics_logger_keeps_generated_timestamp_when_payload_contains_timestamp(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "diagnostics.jsonl"
+            logger = DiagnosticsLogger(path)
+
+            logger.log("overlay_created", timestamp="spoofed", process_name="Feishu.exe")
+
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertNotEqual(payload["timestamp"], "spoofed")
+            self.assertRegex(payload["timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$")
+            self.assertEqual(payload["event"], "overlay_created")
+            self.assertEqual(payload["process_name"], "Feishu.exe")
+
     def test_diagnostics_logger_serializes_concurrent_writes_as_complete_jsonl_rows(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "diagnostics.jsonl"
