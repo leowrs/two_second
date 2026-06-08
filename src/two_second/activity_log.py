@@ -21,6 +21,7 @@ IMPULSE_CATEGORIES = {"随便看看", "无聊/拖延"}
 class ActivityLogStore:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.last_skipped_rows = 0
 
     def append(self, entry: LogEntry) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,11 +29,19 @@ class ActivityLogStore:
             handle.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
 
     def read_recent(self, limit: int = 200) -> list[LogEntry]:
+        self.last_skipped_rows = 0
         if not self.path.exists():
             return []
         with self.path.open("r", encoding="utf-8") as handle:
             lines = [line.strip() for line in handle if line.strip()]
-        return [LogEntry.from_dict(json.loads(line)) for line in lines[-limit:]]
+        entries: list[LogEntry] = []
+        for line in lines[-limit:]:
+            try:
+                entries.append(LogEntry.from_dict(json.loads(line)))
+            except (KeyError, TypeError, ValueError, OverflowError, json.JSONDecodeError):
+                self.last_skipped_rows += 1
+                continue
+        return entries
 
     def summarize(self) -> dict[str, Any]:
         entries = self.read_recent(limit=10_000)
@@ -100,6 +109,7 @@ class ActivityLogStore:
             "impulse_opens": sum(
                 1 for entry in entries if entry.intention_category in IMPULSE_CATEGORIES
             ),
+            "skipped_rows": self.last_skipped_rows,
         }
 
 

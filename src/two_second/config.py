@@ -7,6 +7,13 @@ from pathlib import Path
 from .models import Rule
 
 
+class ConfigLoadError(RuntimeError):
+    def __init__(self, path: Path, reason: str) -> None:
+        self.path = path
+        self.reason = reason
+        super().__init__(f"无法读取配置文件 {path}: {reason}")
+
+
 def default_data_dir() -> Path:
     appdata = os.environ.get("APPDATA")
     if appdata:
@@ -17,14 +24,39 @@ def default_data_dir() -> Path:
 class ConfigStore:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.last_load_error_count = 0
 
     def load(self) -> list[Rule]:
+        self.last_load_error_count = 0
         if not self.path.exists():
             self.save([])
             return []
-        payload = json.loads(self.path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
+        except OSError as error:
+            self.last_load_error_count = 1
+            raise ConfigLoadError(self.path, str(error)) from error
+        except (ValueError, TypeError) as error:
+            self.last_load_error_count = 1
+            raise ConfigLoadError(self.path, "JSON 格式无效") from error
+        if not isinstance(payload, dict):
+            self.last_load_error_count = 1
+            raise ConfigLoadError(self.path, "顶层配置必须是对象")
         rules = payload.get("rules", [])
-        return [Rule.from_dict(item) for item in rules]
+        if not isinstance(rules, list):
+            self.last_load_error_count = 1
+            raise ConfigLoadError(self.path, "rules 必须是列表")
+        loaded: list[Rule] = []
+        for item in rules:
+            if not isinstance(item, dict):
+                self.last_load_error_count += 1
+                continue
+            try:
+                loaded.append(Rule.from_dict(item))
+            except (TypeError, ValueError, OverflowError):
+                self.last_load_error_count += 1
+                continue
+        return loaded
 
     def save(self, rules: list[Rule]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

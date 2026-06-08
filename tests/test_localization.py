@@ -6,7 +6,7 @@ from pathlib import Path
 
 from two_second.__main__ import build_parser
 from two_second.activity_log import ActivityLogStore
-from two_second.config import ConfigStore
+from two_second.config import ConfigLoadError, ConfigStore
 from two_second.models import LogEntry, Rule, SUPPORTED_INTENTION_CATEGORIES
 from two_second.ui import _format_duration
 
@@ -52,6 +52,94 @@ class LocalizationTests(unittest.TestCase):
             loaded = store.load()
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(loaded[0].prompt_body, "你刚打开了 {app}。现在要完成什么？")
+
+    def test_config_store_load_raises_for_corrupt_json(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text('{"rules": [', encoding="utf-8")
+            store = ConfigStore(path)
+
+            with self.assertRaises(ConfigLoadError) as raised:
+                store.load()
+
+            self.assertEqual(store.last_load_error_count, 1)
+            self.assertEqual(raised.exception.path, path)
+
+    def test_config_store_load_raises_for_non_object_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text("[]", encoding="utf-8")
+            store = ConfigStore(path)
+
+            with self.assertRaises(ConfigLoadError):
+                store.load()
+
+            self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_raises_for_non_list_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text('{"rules": {}}', encoding="utf-8")
+            store = ConfigStore(path)
+
+            with self.assertRaises(ConfigLoadError):
+                store.load()
+
+            self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_skips_invalid_rule_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    "not-a-rule"
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_skips_rule_rows_with_unusable_numeric_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "坏规则",
+      "process_name": "Broken.exe",
+      "delay_seconds": 1e999
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
 
     def test_activity_log_store_persists_chinese_text_readably(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

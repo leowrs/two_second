@@ -194,6 +194,7 @@ class UiFormattingTests(unittest.TestCase):
                         "tracked_seconds": 180,
                     }
                 ],
+                "skipped_rows": 2,
             }
         )
 
@@ -204,6 +205,7 @@ class UiFormattingTests(unittest.TestCase):
         self.assertIn("高频目标：微信×4、浏览器×2", text)
         self.assertIn("目标效果：微信 继续50% 放弃50% 均时2分0秒；浏览器 继续100% 放弃0% 均时45秒", text)
         self.assertIn("高风险时段：22:00-22:59 冲动75% 继续50% 记录3分0秒", text)
+        self.assertIn("数据提醒：已跳过 2 条无法读取的历史记录", text)
 
     def test_format_target_effectiveness_uses_percentages_and_average_duration(self) -> None:
         text = _format_target_effectiveness(

@@ -225,17 +225,19 @@ def _build_summary_text(summary: dict[str, object]) -> str:
     high_risk_hours_line = "高风险时段：" + _format_high_risk_hours(
         list(summary.get("high_risk_hours", []))
     )
-    return "\n".join(
-        (
-            today_line,
-            totals_line,
-            review_line,
-            top_categories_line,
-            top_targets_line,
-            target_effectiveness_line,
-            high_risk_hours_line,
-        )
-    )
+    lines = [
+        today_line,
+        totals_line,
+        review_line,
+        top_categories_line,
+        top_targets_line,
+        target_effectiveness_line,
+        high_risk_hours_line,
+    ]
+    skipped_rows = int(summary.get("skipped_rows", 0))
+    if skipped_rows > 0:
+        lines.append(f"数据提醒：已跳过 {skipped_rows} 条无法读取的历史记录")
+    return "\n".join(lines)
 
 
 class InterventionOverlay(tk.Toplevel):

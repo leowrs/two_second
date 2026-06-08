@@ -60,6 +60,137 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].intention_category, "")
             self.assertEqual(entries[0].intention, "先看一下")
 
+    def test_read_recent_skips_corrupt_jsonl_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=True,
+                intention="先看一下",
+                intention_category="看通知",
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + '{"timestamp": "2026-04-21T18:01:00",'
+                + "\n",
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].rule_name, "飞书提醒")
+            self.assertEqual(entries[0].intention_category, "看通知")
+            self.assertEqual(store.last_skipped_rows, 1)
+
+    def test_read_recent_skips_structurally_invalid_jsonl_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=True,
+                intention="先看一下",
+                intention_category="看通知",
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + json.dumps({"timestamp": "2026-04-21T18:01:00"})
+                + "\n"
+                + json.dumps(
+                    {
+                        "timestamp": "2026-04-21T18:02:00",
+                        "rule_id": "rule-1",
+                        "rule_name": "飞书提醒",
+                        "process_name": "Feishu.exe",
+                        "pid": {},
+                        "decision": "dismiss",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+            summary = store.summarize()
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].rule_name, "飞书提醒")
+            self.assertEqual(store.last_skipped_rows, 2)
+            self.assertEqual(summary["skipped_rows"], 2)
+
+    def test_read_recent_skips_jsonl_rows_with_unusable_numeric_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=True,
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + '{"timestamp":"2026-04-21T18:01:00","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":1e999,"decision":"dismiss"}\n',
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(store.last_skipped_rows, 1)
+
+    def test_summarize_reports_skipped_corrupt_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="dismiss",
+                terminated=True,
+                intention="先看一下",
+                intention_category="看通知",
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + "not-json\n",
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            summary = store.summarize()
+
+            self.assertEqual(summary["total"], 1)
+            self.assertEqual(summary["skipped_rows"], 1)
+
     def test_summarize_returns_top_categories_targets_and_impulse_opens(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
