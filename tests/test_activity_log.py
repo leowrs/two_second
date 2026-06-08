@@ -482,6 +482,28 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].duration_seconds, 60)
             self.assertEqual(store.last_skipped_rows, 3)
 
+    def test_read_recent_trims_jsonl_datetime_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            path.write_text(
+                '{"timestamp":" 2026-04-21T18:00:00 ","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":1234,"decision":"continue","terminated":false,'
+                + '"usage_started_at":" 2026-04-21T18:00:05 ",'
+                + '"usage_ended_at":" 2026-04-21T18:01:05 ",'
+                + '"duration_seconds":60}\n',
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].timestamp, "2026-04-21T18:00:00")
+            self.assertEqual(entries[0].usage_started_at, "2026-04-21T18:00:05")
+            self.assertEqual(entries[0].usage_ended_at, "2026-04-21T18:01:05")
+            self.assertEqual(store.last_skipped_rows, 0)
+
     def test_read_recent_clears_jsonl_rows_with_unknown_session_outcome(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"

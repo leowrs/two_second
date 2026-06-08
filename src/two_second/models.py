@@ -286,7 +286,7 @@ class LogEntry:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "LogEntry":
-        timestamp = str(data["timestamp"])
+        timestamp = str(data["timestamp"]).strip()
         _parse_required_datetime(timestamp, "timestamp")
         rule_id = str(data["rule_id"]).strip()
         if not rule_id:
@@ -303,8 +303,8 @@ class LogEntry:
         intention_category = str(data.get("intention_category", ""))
         if intention_category not in SUPPORTED_INTENTION_CATEGORIES:
             intention_category = ""
-        usage_started_at = str(data.get("usage_started_at", ""))
-        usage_ended_at = str(data.get("usage_ended_at", ""))
+        usage_started_at = str(data.get("usage_started_at", "")).strip()
+        usage_ended_at = str(data.get("usage_ended_at", "")).strip()
         _validate_optional_datetime_window(usage_started_at, usage_ended_at, "usage")
         return cls(
             timestamp=timestamp,
