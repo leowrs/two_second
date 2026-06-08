@@ -5,6 +5,9 @@ import sys
 import time
 
 
+MAX_DEMO_TARGET_SECONDS = 3600
+
+
 def _non_negative_seconds(value: str) -> int:
     try:
         seconds = int(value)
@@ -12,6 +15,8 @@ def _non_negative_seconds(value: str) -> int:
         raise argparse.ArgumentTypeError("seconds must be an integer") from error
     if seconds < 0:
         raise argparse.ArgumentTypeError("seconds must be non-negative")
+    if seconds > MAX_DEMO_TARGET_SECONDS:
+        raise argparse.ArgumentTypeError(f"seconds must be at most {MAX_DEMO_TARGET_SECONDS}")
     return seconds
 
 
@@ -22,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         type=_non_negative_seconds,
         default=30,
-        help="保持进程运行的秒数，必须为非负整数",
+        help=f"保持进程运行的秒数，必须为 0 到 {MAX_DEMO_TARGET_SECONDS} 的整数",
     )
     return parser
 

@@ -18,6 +18,18 @@ class DemoTargetScriptTests(unittest.TestCase):
         print_.assert_called_once_with("示例目标进程将保持 2 秒。")
         sleep.assert_called_once_with(2)
 
+    def test_main_allows_max_seconds(self) -> None:
+        seconds = demo_target.MAX_DEMO_TARGET_SECONDS
+        with (
+            patch("scripts.demo_target.sys.argv", ["demo_target.py", str(seconds)]),
+            patch("scripts.demo_target.print") as print_,
+            patch("scripts.demo_target.time.sleep") as sleep,
+        ):
+            demo_target.main()
+
+        print_.assert_called_once_with(f"示例目标进程将保持 {seconds} 秒。")
+        sleep.assert_called_once_with(seconds)
+
     def test_main_rejects_negative_seconds_without_sleeping(self) -> None:
         with (
             patch("scripts.demo_target.sys.argv", ["demo_target.py", "-1"]),
@@ -41,3 +53,15 @@ class DemoTargetScriptTests(unittest.TestCase):
 
                 self.assertEqual(raised.exception.code, 2)
                 sleep.assert_not_called()
+
+    def test_main_rejects_overlarge_seconds_without_sleeping(self) -> None:
+        seconds = demo_target.MAX_DEMO_TARGET_SECONDS + 1
+        with (
+            patch("scripts.demo_target.sys.argv", ["demo_target.py", str(seconds)]),
+            patch("scripts.demo_target.time.sleep") as sleep,
+            self.assertRaises(SystemExit) as raised,
+        ):
+            demo_target.main()
+
+        self.assertEqual(raised.exception.code, 2)
+        sleep.assert_not_called()
