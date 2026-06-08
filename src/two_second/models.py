@@ -275,6 +275,9 @@ class LogEntry:
         session_outcome = str(data.get("session_outcome", ""))
         if session_outcome not in SUPPORTED_SESSION_OUTCOMES:
             session_outcome = ""
+        intention_category = str(data.get("intention_category", ""))
+        if intention_category not in SUPPORTED_INTENTION_CATEGORIES:
+            intention_category = ""
         return cls(
             timestamp=str(data["timestamp"]),
             rule_id=str(data["rule_id"]),
@@ -285,7 +288,7 @@ class LogEntry:
             decision=decision,
             terminated=_strict_bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
-            intention_category=str(data.get("intention_category", "")),
+            intention_category=intention_category,
             session_outcome=session_outcome,
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
