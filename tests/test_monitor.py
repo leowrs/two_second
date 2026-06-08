@@ -4,8 +4,16 @@ import unittest
 
 from unittest.mock import patch
 
+import psutil
+
 from two_second.models import MonitorEventKind, ProcessInfo
-from two_second.monitor import ForegroundStabilizer, ForegroundWindowMonitor, ProcessMonitor, snapshot_processes
+from two_second.monitor import (
+    ForegroundStabilizer,
+    ForegroundWindowMonitor,
+    ProcessMonitor,
+    process_info_for_pid,
+    snapshot_processes,
+)
 
 
 class StopAfterSleep:
@@ -66,6 +74,14 @@ class FakePsutilProcess:
 
 
 class SnapshotProcessTests(unittest.TestCase):
+    def test_process_info_for_pid_returns_none_for_unusable_pid_error(self) -> None:
+        with patch("two_second.monitor.psutil.Process", side_effect=ValueError("bad pid")):
+            self.assertIsNone(process_info_for_pid(-1))
+
+    def test_process_info_for_pid_returns_none_for_psutil_error(self) -> None:
+        with patch("two_second.monitor.psutil.Process", side_effect=psutil.Error("process failed")):
+            self.assertIsNone(process_info_for_pid(42))
+
     def test_snapshot_processes_skips_rows_with_unusable_pid_values(self) -> None:
         with patch(
             "two_second.monitor.psutil.process_iter",

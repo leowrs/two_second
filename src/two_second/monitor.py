@@ -43,7 +43,7 @@ def process_info_for_pid(pid: int) -> ProcessInfo | None:
             name=process.name(),
             exe_path=exe_path,
         )
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+    except (psutil.Error, TypeError, ValueError):
         return None
 
 
