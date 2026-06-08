@@ -22,6 +22,8 @@ class PsutilProcessController:
             target.terminate()
             target.wait(timeout=2)
             return True
+        except psutil.NoSuchProcess:
+            return True
         except psutil.TimeoutExpired:
             try:
                 target.kill()

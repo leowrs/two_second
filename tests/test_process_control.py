@@ -123,6 +123,25 @@ class PsutilProcessControllerTests(unittest.TestCase):
         self.assertTrue(target_process.terminated)
         self.assertFalse(target_process.killed)
 
+    def test_terminate_treats_no_such_process_during_initial_wait_as_success(self) -> None:
+        target_process = FakePsutilProcess(
+            42,
+            wait_errors=[psutil.NoSuchProcess(pid=42)],
+        )
+
+        with patch("two_second.process_control.psutil.Process", return_value=target_process):
+            terminated = PsutilProcessController().terminate(
+                ProcessInfo(
+                    pid=42,
+                    name="Target.exe",
+                    exe_path="C:/Apps/Target.exe",
+                )
+            )
+
+        self.assertTrue(terminated)
+        self.assertTrue(target_process.terminated)
+        self.assertFalse(target_process.killed)
+
     def test_terminate_returns_false_when_process_survives_kill_wait(self) -> None:
         target_process = FakePsutilProcess(
             42,
