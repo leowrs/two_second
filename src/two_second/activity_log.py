@@ -66,13 +66,15 @@ class ActivityLogStore:
             self.last_read_error = str(error)
             return []
         entries: list[LogEntry] = []
-        for line in lines[-limit:]:
+        for line in reversed(lines):
             try:
                 entries.append(LogEntry.from_dict(json.loads(line)))
             except (KeyError, TypeError, ValueError, OverflowError, json.JSONDecodeError):
                 self.last_skipped_rows += 1
                 continue
-        return entries
+            if len(entries) >= limit:
+                break
+        return list(reversed(entries))
 
     def summarize(self) -> dict[str, Any]:
         entries = self.read_recent(limit=10_000)
