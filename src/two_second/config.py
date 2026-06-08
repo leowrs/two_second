@@ -28,9 +28,11 @@ class ConfigStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.last_load_error_count = 0
+        self.last_migration_error = ""
 
     def load(self) -> list[Rule]:
         self.last_load_error_count = 0
+        self.last_migration_error = ""
         if not self.path.exists():
             try:
                 self.save([])
@@ -85,8 +87,7 @@ class ConfigStore:
             try:
                 write_json_atomically(self.path, {"rules": migrated_rules}, indent=2)
             except OSError as error:
-                self.last_load_error_count = 1
-                raise ConfigLoadError(self.path, str(error)) from error
+                self.last_migration_error = str(error)
         return loaded
 
     def save(self, rules: list[Rule]) -> None:

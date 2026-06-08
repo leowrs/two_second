@@ -538,6 +538,37 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(second_loaded[0].id, first_loaded[0].id)
             self.assertEqual(persisted_after_first_load, original_text)
 
+    def test_config_store_load_keeps_readable_rules_when_migration_write_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            original_text = """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    }
+  ]
+}
+""".strip()
+            path.write_text(original_text, encoding="utf-8")
+            first_store = ConfigStore(path)
+            second_store = ConfigStore(path)
+
+            with patch("two_second.config.write_json_atomically", side_effect=OSError("disk full")):
+                first_loaded = first_store.load()
+            persisted_after_failed_migration = path.read_text(encoding="utf-8")
+            second_loaded = second_store.load()
+
+            self.assertEqual(first_store.last_load_error_count, 0)
+            self.assertIn("disk full", first_store.last_migration_error)
+            self.assertEqual(second_store.last_load_error_count, 0)
+            self.assertEqual(second_store.last_migration_error, "")
+            self.assertEqual(len(first_loaded), 1)
+            self.assertEqual(len(second_loaded), 1)
+            self.assertEqual(second_loaded[0].id, first_loaded[0].id)
+            self.assertEqual(persisted_after_failed_migration, original_text)
+
     def test_config_store_load_skips_rule_rows_with_invalid_temporary_exception(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "config.json"

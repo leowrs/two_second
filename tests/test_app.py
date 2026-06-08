@@ -73,6 +73,43 @@ class AppStartupTests(unittest.TestCase):
             self.assertEqual(diagnostics[0]["path"], str(data_dir / "config.json"))
             self.assertIn("disk full", diagnostics[0]["reason"])
 
+    def test_run_app_logs_nonfatal_config_migration_write_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            config_path = data_dir / "config.json"
+            config_path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+
+            class FakeApp:
+                def __init__(self, config_store, log_store, diagnostics=None) -> None:
+                    self.rules = config_store.load()
+
+                def run(self) -> None:
+                    return None
+
+            with patch("two_second.config.write_json_atomically", side_effect=OSError("disk full")):
+                with patch("two_second.app.TwoSecondApp", FakeApp):
+                    run_app(data_dir)
+
+            diagnostics = [
+                json.loads(line)
+                for line in (data_dir / "diagnostics.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(diagnostics[0]["event"], "config_migration_write_failed")
+            self.assertEqual(diagnostics[0]["path"], str(config_path))
+            self.assertIn("disk full", diagnostics[0]["reason"])
+
     def test_run_app_shows_user_visible_corrupt_config_details(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             data_dir = Path(temp_dir)

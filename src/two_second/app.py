@@ -34,6 +34,12 @@ def run_app(data_dir: Path) -> None:
         diagnostics.log("config_load_failed", path=str(error.path), reason=error.reason)
         _show_config_load_error(error)
         raise SystemExit(2) from error
+    if config_store.last_migration_error:
+        diagnostics.log(
+            "config_migration_write_failed",
+            path=str(config_store.path),
+            reason=config_store.last_migration_error,
+        )
     app.run()
 
 
