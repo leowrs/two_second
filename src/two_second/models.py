@@ -89,8 +89,8 @@ class Rule:
             active_start_time=str(kwargs.get("active_start_time", "")).strip(),
             active_end_time=str(kwargs.get("active_end_time", "")).strip(),
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
-            kill_on_dismiss=bool(kwargs.get("kill_on_dismiss", True)),
-            enabled=bool(kwargs.get("enabled", True)),
+            kill_on_dismiss=_strict_bool(kwargs.get("kill_on_dismiss", True)),
+            enabled=_strict_bool(kwargs.get("enabled", True)),
         )
 
     def matches(self, process_name: str, process_path: str) -> bool:
@@ -188,6 +188,12 @@ def _strict_int(value: Any) -> int:
     if isinstance(value, bool):
         raise ValueError("boolean is not an integer value")
     return int(value)
+
+
+def _strict_bool(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("value is not a boolean")
+    return value
 
 
 @dataclass(slots=True)
