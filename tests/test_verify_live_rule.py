@@ -118,6 +118,14 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
 
         self.assertFalse(has_overlay_for_process(diagnostics, "Feishu.exe", target_pid=1))
 
+    def test_has_overlay_for_process_rejects_fractional_pid_values(self) -> None:
+        diagnostics = [
+            {"event": "overlay_created", "process_name": "Feishu.exe", "pid": 100.5},
+            {"event": "overlay_created", "process_name": "Feishu.exe", "pid": "100.5"},
+        ]
+
+        self.assertFalse(has_overlay_for_process(diagnostics, "Feishu.exe", target_pid=100))
+
     def test_matching_entries_for_process_requires_matching_pid_when_available(self) -> None:
         entries = [
             {"process_name": "Feishu.exe", "pid": 200, "decision": "dismiss"},
@@ -140,6 +148,14 @@ class VerifyLiveRuleScriptTests(unittest.TestCase):
         ]
 
         self.assertEqual(matching_entries_for_process(entries, "Feishu.exe", target_pid=1), [])
+
+    def test_matching_entries_for_process_rejects_fractional_pid_values(self) -> None:
+        entries = [
+            {"process_name": "Feishu.exe", "pid": 100.5, "decision": "continue"},
+            {"process_name": "Feishu.exe", "pid": "100.5", "decision": "continue"},
+        ]
+
+        self.assertEqual(matching_entries_for_process(entries, "Feishu.exe", target_pid=100), [])
 
     def test_resolve_activated_window_pid_uses_actual_foreground_pid_for_same_title(self) -> None:
         self.assertEqual(

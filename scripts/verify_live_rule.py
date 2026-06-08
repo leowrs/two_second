@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from numbers import Integral
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -235,7 +236,11 @@ def _matches_process_identity(item: dict, process_name: str, target_pid: int | N
 def _strict_int(value: object) -> int:
     if isinstance(value, bool):
         raise ValueError("boolean is not an integer value")
-    return int(value)
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, str):
+        return int(value)
+    raise ValueError("value is not an integer")
 
 
 def _normalize_windows_path(value: str) -> str:
