@@ -20,6 +20,7 @@ from .models import (
     ProcessInfo,
     Rule,
     SUPPORTED_SESSION_OUTCOMES,
+    _strict_int,
 )
 
 
@@ -563,7 +564,7 @@ class InterventionEngine:
         counts: dict[str, int] = {}
         for rule_id, count in raw_counts.items():
             try:
-                counts[str(rule_id)] = int(count)
+                counts[str(rule_id)] = _strict_int(count)
             except (TypeError, ValueError):
                 continue
         return PersistedTriggerCounts(
