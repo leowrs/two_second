@@ -327,6 +327,50 @@ class ActivityLogStoreTests(unittest.TestCase):
             self.assertEqual(entries[0].timestamp, "2026-04-21T18:00:00")
             self.assertEqual(store.last_skipped_rows, 1)
 
+    def test_read_recent_skips_jsonl_rows_with_invalid_usage_window(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "interventions.jsonl"
+            valid_entry = LogEntry(
+                timestamp="2026-04-21T18:00:00",
+                rule_id="rule-1",
+                rule_name="飞书提醒",
+                process_name="Feishu.exe",
+                process_path="D:/Feishu/Feishu.exe",
+                pid=1234,
+                decision="continue",
+                terminated=False,
+                usage_started_at="2026-04-21T18:00:05",
+                usage_ended_at="2026-04-21T18:01:05",
+                duration_seconds=60,
+            )
+            path.write_text(
+                json.dumps(valid_entry.to_dict(), ensure_ascii=False)
+                + "\n"
+                + '{"timestamp":"2026-04-21T18:02:00","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":4321,"decision":"continue","terminated":false,'
+                + '"usage_started_at":"2026-04-21T18:02:05"}\n'
+                + '{"timestamp":"2026-04-21T18:03:00","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":4322,"decision":"continue","terminated":false,'
+                + '"usage_started_at":"2026-04-21T18:03:05",'
+                + '"usage_ended_at":"not-a-date"}\n'
+                + '{"timestamp":"2026-04-21T18:04:00","rule_id":"rule-1",'
+                + '"rule_name":"飞书提醒","process_name":"Feishu.exe",'
+                + '"pid":4323,"decision":"continue","terminated":false,'
+                + '"usage_started_at":"2026-04-21T18:04:05",'
+                + '"usage_ended_at":"2026-04-21T18:04:05"}\n',
+                encoding="utf-8",
+            )
+            store = ActivityLogStore(path)
+
+            entries = store.read_recent(limit=5)
+
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].pid, 1234)
+            self.assertEqual(entries[0].duration_seconds, 60)
+            self.assertEqual(store.last_skipped_rows, 3)
+
     def test_read_recent_clears_jsonl_rows_with_unknown_session_outcome(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "interventions.jsonl"

@@ -295,6 +295,9 @@ class LogEntry:
         intention_category = str(data.get("intention_category", ""))
         if intention_category not in SUPPORTED_INTENTION_CATEGORIES:
             intention_category = ""
+        usage_started_at = str(data.get("usage_started_at", ""))
+        usage_ended_at = str(data.get("usage_ended_at", ""))
+        _validate_optional_datetime_window(usage_started_at, usage_ended_at, "usage")
         return cls(
             timestamp=timestamp,
             rule_id=str(data["rule_id"]),
@@ -307,8 +310,8 @@ class LogEntry:
             intention=str(data.get("intention", "")),
             intention_category=intention_category,
             session_outcome=session_outcome,
-            usage_started_at=str(data.get("usage_started_at", "")),
-            usage_ended_at=str(data.get("usage_ended_at", "")),
+            usage_started_at=usage_started_at,
+            usage_ended_at=usage_ended_at,
             duration_seconds=duration_seconds,
         )
 
@@ -324,3 +327,14 @@ def _parse_required_datetime(value: str, field_name: str) -> datetime:
     if parsed.tzinfo is not None:
         parsed = parsed.astimezone().replace(tzinfo=None)
     return parsed
+
+
+def _validate_optional_datetime_window(start_text: str, end_text: str, field_name: str) -> None:
+    if bool(start_text) != bool(end_text):
+        raise ValueError(f"{field_name} window requires both start and end datetimes")
+    if not start_text:
+        return
+    started_at = _parse_required_datetime(start_text, f"{field_name}_started_at")
+    ended_at = _parse_required_datetime(end_text, f"{field_name}_ended_at")
+    if ended_at <= started_at:
+        raise ValueError(f"{field_name} window end must be after start")
