@@ -5,6 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from .models import Rule
 
@@ -56,18 +57,36 @@ class ConfigStore:
             self.last_load_error_count = 1
             raise ConfigLoadError(self.path, "rules 必须是列表")
         loaded: list[Rule] = []
-        for item in rules:
+        migrated_rules: list[Any] = [dict(item) if isinstance(item, dict) else item for item in rules]
+        needs_migration = False
+        for index, item in enumerate(rules):
             if not isinstance(item, dict):
                 self.last_load_error_count += 1
                 continue
             if _contains_nonstandard_json_constant(item):
                 self.last_load_error_count += 1
                 continue
+            raw_rule_id = item.get("id", None)
+            rule_data = dict(item)
+            if raw_rule_id is None:
+                rule_data["id"] = _stable_rule_id_for(index, item)
             try:
-                loaded.append(Rule.from_dict(item))
+                rule = Rule.from_dict(rule_data)
             except (TypeError, ValueError, OverflowError):
                 self.last_load_error_count += 1
                 continue
+            loaded.append(rule)
+            if raw_rule_id is None or str(raw_rule_id).strip() != rule.id:
+                migrated_item = dict(item)
+                migrated_item["id"] = rule.id
+                needs_migration = True
+                migrated_rules[index] = migrated_item
+        if needs_migration and self.last_load_error_count == 0:
+            try:
+                write_json_atomically(self.path, {"rules": migrated_rules}, indent=2)
+            except OSError as error:
+                self.last_load_error_count = 1
+                raise ConfigLoadError(self.path, str(error)) from error
         return loaded
 
     def save(self, rules: list[Rule]) -> None:
@@ -116,6 +135,11 @@ def _contains_nonstandard_json_constant(value: Any) -> bool:
     if isinstance(value, list):
         return any(_contains_nonstandard_json_constant(item) for item in value)
     return False
+
+
+def _stable_rule_id_for(index: int, item: dict[str, Any]) -> str:
+    fingerprint = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return str(uuid5(NAMESPACE_URL, f"two_second:rule:{index}:{fingerprint}"))
 
 
 def config_path_for(data_dir: Path) -> Path:

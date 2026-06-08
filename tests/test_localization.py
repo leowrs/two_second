@@ -24,6 +24,15 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(default_rule.dismiss_label, "先不用")
         self.assertEqual(default_rule.reintervention_seconds, 180)
 
+    def test_rule_create_trims_explicit_rule_id(self) -> None:
+        rule = Rule.create(id="  rule-1  ", process_name="WeChat.exe")
+
+        self.assertEqual(rule.id, "rule-1")
+
+    def test_rule_create_rejects_explicit_blank_rule_id(self) -> None:
+        with self.assertRaisesRegex(ValueError, "rule id"):
+            Rule.create(id="   ", process_name="WeChat.exe")
+
     def test_supported_intention_categories_use_chinese_copy(self) -> None:
         self.assertEqual(
             SUPPORTED_INTENTION_CATEGORIES,
@@ -435,6 +444,99 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(len(loaded), 1)
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_skips_rule_rows_with_blank_rule_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "id": "   ",
+      "name": "坏规则",
+      "process_name": "Broken.exe"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_migrates_missing_rule_id_once(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            first_store = ConfigStore(path)
+            second_store = ConfigStore(path)
+
+            first_loaded = first_store.load()
+            persisted_after_first_load = json.loads(path.read_text(encoding="utf-8"))
+            second_loaded = second_store.load()
+
+            self.assertEqual(first_store.last_load_error_count, 0)
+            self.assertEqual(second_store.last_load_error_count, 0)
+            self.assertEqual(len(first_loaded), 1)
+            self.assertEqual(len(second_loaded), 1)
+            self.assertTrue(first_loaded[0].id.strip())
+            self.assertEqual(second_loaded[0].id, first_loaded[0].id)
+            self.assertEqual(persisted_after_first_load["rules"][0]["id"], first_loaded[0].id)
+
+    def test_config_store_load_uses_stable_id_when_migration_is_not_written(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            original_text = """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "id": "   ",
+      "name": "坏规则",
+      "process_name": "Broken.exe"
+    }
+  ]
+}
+""".strip()
+            path.write_text(original_text, encoding="utf-8")
+            first_store = ConfigStore(path)
+            second_store = ConfigStore(path)
+
+            first_loaded = first_store.load()
+            persisted_after_first_load = path.read_text(encoding="utf-8")
+            second_loaded = second_store.load()
+
+            self.assertEqual(first_store.last_load_error_count, 1)
+            self.assertEqual(second_store.last_load_error_count, 1)
+            self.assertEqual(len(first_loaded), 1)
+            self.assertEqual(len(second_loaded), 1)
+            self.assertEqual(second_loaded[0].id, first_loaded[0].id)
+            self.assertEqual(persisted_after_first_load, original_text)
 
     def test_config_store_load_skips_rule_rows_with_invalid_temporary_exception(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -67,6 +67,10 @@ class Rule:
 
     @classmethod
     def create(cls, **kwargs: Any) -> "Rule":
+        raw_rule_id = kwargs.get("id")
+        rule_id = str(uuid4()) if raw_rule_id is None else str(raw_rule_id).strip()
+        if not rule_id:
+            raise ValueError("rule id must be non-blank")
         process_path = str(kwargs.get("process_path", "")).strip()
         process_name = str(kwargs.get("process_name", "")).strip()
         if not process_name and process_path:
@@ -75,7 +79,7 @@ class Rule:
         active_end_time = str(kwargs.get("active_end_time", "")).strip()
         _validate_active_window(active_start_time, active_end_time)
         return cls(
-            id=str(kwargs.get("id") or uuid4()),
+            id=rule_id,
             name=str(kwargs.get("name", "")).strip() or process_name or "新规则",
             process_name=process_name,
             process_path=process_path,
