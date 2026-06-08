@@ -269,6 +269,9 @@ class LogEntry:
         duration_seconds = _strict_int(data.get("duration_seconds", 0))
         if duration_seconds < 0:
             raise ValueError("duration_seconds must be non-negative")
+        decision = str(data["decision"])
+        if decision not in {Decision.CONTINUE.value, Decision.DISMISS.value}:
+            raise ValueError("decision must be continue or dismiss")
         return cls(
             timestamp=str(data["timestamp"]),
             rule_id=str(data["rule_id"]),
@@ -276,7 +279,7 @@ class LogEntry:
             process_name=str(data["process_name"]),
             process_path=str(data.get("process_path", "")),
             pid=_strict_int(data["pid"]),
-            decision=str(data["decision"]),
+            decision=decision,
             terminated=_strict_bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
             intention_category=str(data.get("intention_category", "")),
