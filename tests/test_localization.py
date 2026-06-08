@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -276,6 +277,70 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(len(loaded), 1)
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 1)
+
+    def test_config_store_load_skips_rule_rows_with_invalid_active_windows(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "单边时间",
+      "process_name": "OneSided.exe",
+      "active_start_time": "09:00"
+    },
+    {
+      "name": "坏格式",
+      "process_name": "Broken.exe",
+      "active_start_time": "9:00",
+      "active_end_time": "18:00"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0].name, "飞书提醒")
+            self.assertEqual(store.last_load_error_count, 2)
+
+    def test_config_store_load_preserves_valid_cross_midnight_active_window(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "短视频",
+      "process_name": "Douyin.exe",
+      "active_start_time": "22:00",
+      "active_end_time": "07:00"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(store.last_load_error_count, 0)
+            self.assertEqual(loaded[0].active_start_time, "22:00")
+            self.assertEqual(loaded[0].active_end_time, "07:00")
+            self.assertTrue(loaded[0].is_active_at(datetime(2026, 4, 21, 23, 30, 0)))
+            self.assertFalse(loaded[0].is_active_at(datetime(2026, 4, 21, 12, 0, 0)))
 
     def test_activity_log_store_persists_chinese_text_readably(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

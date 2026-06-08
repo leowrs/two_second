@@ -70,6 +70,9 @@ class Rule:
         process_name = str(kwargs.get("process_name", "")).strip()
         if not process_name and process_path:
             process_name = Path(process_path).name
+        active_start_time = str(kwargs.get("active_start_time", "")).strip()
+        active_end_time = str(kwargs.get("active_end_time", "")).strip()
+        _validate_active_window(active_start_time, active_end_time)
         return cls(
             id=str(kwargs.get("id") or uuid4()),
             name=str(kwargs.get("name", "")).strip() or process_name or "新规则",
@@ -86,8 +89,8 @@ class Rule:
             ),
             daily_limit=_non_negative_int(kwargs.get("daily_limit", 0)),
             snooze_minutes=_positive_int(kwargs.get("snooze_minutes", 15)),
-            active_start_time=str(kwargs.get("active_start_time", "")).strip(),
-            active_end_time=str(kwargs.get("active_end_time", "")).strip(),
+            active_start_time=active_start_time,
+            active_end_time=active_end_time,
             temporary_exception_until=str(kwargs.get("temporary_exception_until", "")).strip(),
             kill_on_dismiss=_strict_bool(kwargs.get("kill_on_dismiss", True)),
             enabled=_strict_bool(kwargs.get("enabled", True)),
@@ -164,11 +167,23 @@ def _parse_rule_time(value: str) -> time | None:
     text = str(value or "").strip()
     if not text:
         return None
+    parts = text.split(":")
+    if len(parts) != 2 or len(parts[0]) != 2 or len(parts[1]) != 2:
+        return None
+    if not parts[0].isdigit() or not parts[1].isdigit():
+        return None
     try:
         parsed = time.fromisoformat(text)
     except ValueError:
         return None
     return parsed.replace(second=0, microsecond=0)
+
+
+def _validate_active_window(start_text: str, end_text: str) -> None:
+    if bool(start_text) != bool(end_text):
+        raise ValueError("active window requires both start and end times")
+    if start_text and (_parse_rule_time(start_text) is None or _parse_rule_time(end_text) is None):
+        raise ValueError("active window times must use HH:MM")
 
 
 def _is_within_active_window(start_text: str, end_text: str, current: time) -> bool:
