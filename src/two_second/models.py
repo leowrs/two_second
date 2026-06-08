@@ -294,7 +294,7 @@ class LogEntry:
         duration_seconds = _strict_int(data.get("duration_seconds", 0))
         if duration_seconds < 0:
             raise ValueError("duration_seconds must be non-negative")
-        decision = str(data["decision"])
+        decision = str(data["decision"]).strip()
         if decision not in {Decision.CONTINUE.value, Decision.DISMISS.value}:
             raise ValueError("decision must be continue or dismiss")
         session_outcome = str(data.get("session_outcome", "")).strip()
