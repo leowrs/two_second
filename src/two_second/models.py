@@ -281,6 +281,8 @@ class LogEntry:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "LogEntry":
+        timestamp = str(data["timestamp"])
+        _parse_required_datetime(timestamp, "timestamp")
         duration_seconds = _strict_int(data.get("duration_seconds", 0))
         if duration_seconds < 0:
             raise ValueError("duration_seconds must be non-negative")
@@ -294,7 +296,7 @@ class LogEntry:
         if intention_category not in SUPPORTED_INTENTION_CATEGORIES:
             intention_category = ""
         return cls(
-            timestamp=str(data["timestamp"]),
+            timestamp=timestamp,
             rule_id=str(data["rule_id"]),
             rule_name=str(data["rule_name"]),
             process_name=str(data["process_name"]),
@@ -309,3 +311,16 @@ class LogEntry:
             usage_ended_at=str(data.get("usage_ended_at", "")),
             duration_seconds=duration_seconds,
         )
+
+
+def _parse_required_datetime(value: str, field_name: str) -> datetime:
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError(f"{field_name} must be a datetime")
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ValueError(f"{field_name} must be a datetime") from error
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone().replace(tzinfo=None)
+    return parsed
