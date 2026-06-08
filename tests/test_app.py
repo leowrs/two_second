@@ -122,6 +122,9 @@ class AppStartupTests(unittest.TestCase):
                 _show_config_load_error(error)
 
         self.assertTrue(stderr.write.called)
+        stderr_output = "".join(str(call.args[0]) for call in stderr.write.call_args_list)
+        self.assertIn("无法读取配置文件 config.json: JSON 格式无效", stderr_output)
+        self.assertIn("请修复或备份后删除该文件，再重新启动 two_second。", stderr_output)
 
 
 if __name__ == "__main__":

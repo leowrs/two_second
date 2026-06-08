@@ -46,11 +46,13 @@ def _show_startup_error(message: str) -> None:
 
 
 def _show_config_load_error(error: ConfigLoadError) -> None:
+    message = _format_config_load_error_message(error)
     try:
-        messagebox.showerror(
-            "配置文件无法读取",
-            f"{error}\n\n请修复或备份后删除该文件，再重新启动 two_second。",
-        )
+        messagebox.showerror("配置文件无法读取", message)
     except Exception:
-        print(str(error), file=sys.stderr)
+        print(message, file=sys.stderr)
         return
+
+
+def _format_config_load_error_message(error: ConfigLoadError) -> str:
+    return f"{error}\n\n请修复或备份后删除该文件，再重新启动 two_second。"
