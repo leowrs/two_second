@@ -8,12 +8,13 @@ from .config import default_data_dir
 
 
 def build_parser() -> argparse.ArgumentParser:
+    data_dir = default_data_dir()
     parser = argparse.ArgumentParser(description="two_second Windows 桌面版 MVP")
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=default_data_dir(),
-        help="配置与日志目录，默认为 %%APPDATA%%\\TwoSecond。",
+        default=data_dir,
+        help=f"配置与日志目录，默认为 {data_dir}。",
     )
     return parser
 

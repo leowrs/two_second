@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from two_second.__main__ import build_parser
 from two_second.activity_log import ActivityLogStore
-from two_second.config import ConfigLoadError, ConfigStore
+from two_second.config import ConfigLoadError, ConfigStore, default_data_dir
 from two_second.models import LogEntry, Rule, SUPPORTED_INTENTION_CATEGORIES
 from two_second.ui import _format_duration
 
@@ -535,6 +535,16 @@ class LocalizationTests(unittest.TestCase):
         help_text = build_parser().format_help()
         self.assertIn("Windows 桌面版", help_text)
         self.assertIn("配置与日志目录", help_text)
+
+    def test_cli_help_shows_actual_default_data_dir_when_appdata_is_missing(self) -> None:
+        with patch.dict("two_second.config.os.environ", {}, clear=False) as environ:
+            environ.pop("APPDATA", None)
+            expected_default = default_data_dir()
+            help_text = build_parser().format_help()
+
+        self.assertEqual(expected_default, Path.home() / ".two_second")
+        self.assertIn(str(expected_default), help_text)
+        self.assertNotIn("%APPDATA%", help_text)
 
     def test_format_duration_uses_chinese_units(self) -> None:
         self.assertEqual(_format_duration(0), "0秒")
