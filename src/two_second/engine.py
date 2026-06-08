@@ -565,7 +565,7 @@ class InterventionEngine:
         for rule_id, count in raw_counts.items():
             try:
                 parsed_count = _strict_int(count)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             if parsed_count < 0:
                 continue

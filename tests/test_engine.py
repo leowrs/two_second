@@ -1513,6 +1513,54 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(gate.calls[0].effective_delay_seconds, 8)
         self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["counts"], {rule.id: 1})
 
+    def test_engine_ignores_nonfinite_trigger_state_counts(self) -> None:
+        gate = RecordingGate(
+            InterventionResponse(
+                decision=Decision.DISMISS,
+                intention="",
+                intention_category="看通知",
+            )
+        )
+        rule = Rule.create(name="微信", process_name="WeChat.exe", delay_seconds=8, cooldown_seconds=0)
+        state_path = Path(self.temp_dir.name) / "trigger_state.json"
+        state_path.write_text(
+            """
+{
+  "date": "2026-04-21",
+  "counts": {
+    "bad-nan": NaN,
+    "bad-positive": Infinity,
+    "bad-negative": -Infinity
+  }
+}
+""".strip(),
+            encoding="utf-8",
+        )
+
+        with patch("two_second.engine.datetime") as fake_datetime:
+            fake_datetime.now.return_value = datetime(2026, 4, 21, 9, 5, 0)
+            fake_datetime.fromisoformat.side_effect = datetime.fromisoformat
+            engine = InterventionEngine(
+                gate=gate,
+                log_store=self.log_store,
+                process_controller=FakeController(),
+            )
+        engine.update_rules([rule])
+
+        self.assertEqual(engine._daily_trigger_counts, {})
+
+        engine.handle_event(
+            MonitorEvent(
+                kind=MonitorEventKind.FOREGROUND,
+                process=ProcessInfo(pid=13, name="WeChat.exe"),
+                occurred_at=datetime(2026, 4, 21, 9, 10, 0),
+            )
+        )
+
+        self.assertEqual(gate.calls[0].trigger_count_today, 1)
+        self.assertEqual(gate.calls[0].effective_delay_seconds, 8)
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["counts"], {rule.id: 1})
+
     def test_engine_post_dismiss_commit_failure_keeps_memory_count_and_cooldown(self) -> None:
         gate = RecordingGate(
             InterventionResponse(
