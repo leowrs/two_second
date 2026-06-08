@@ -272,6 +272,9 @@ class LogEntry:
         decision = str(data["decision"])
         if decision not in {Decision.CONTINUE.value, Decision.DISMISS.value}:
             raise ValueError("decision must be continue or dismiss")
+        session_outcome = str(data.get("session_outcome", ""))
+        if session_outcome not in SUPPORTED_SESSION_OUTCOMES:
+            session_outcome = ""
         return cls(
             timestamp=str(data["timestamp"]),
             rule_id=str(data["rule_id"]),
@@ -283,7 +286,7 @@ class LogEntry:
             terminated=_strict_bool(data.get("terminated", False)),
             intention=str(data.get("intention", "")),
             intention_category=str(data.get("intention_category", "")),
-            session_outcome=str(data.get("session_outcome", "")),
+            session_outcome=session_outcome,
             usage_started_at=str(data.get("usage_started_at", "")),
             usage_ended_at=str(data.get("usage_ended_at", "")),
             duration_seconds=duration_seconds,
