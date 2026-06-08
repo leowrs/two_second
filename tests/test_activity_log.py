@@ -905,6 +905,53 @@ class ActivityLogStoreTests(unittest.TestCase):
                 ],
             )
 
+    def test_summarize_normalizes_whitespace_in_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:00:00",
+                    rule_id="rule-1",
+                    rule_name="微信",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=1,
+                    decision="dismiss",
+                    terminated=True,
+                )
+            )
+            store.append(
+                LogEntry(
+                    timestamp="2026-04-21T18:05:00",
+                    rule_id="rule-1",
+                    rule_name=" 微信 ",
+                    process_name="WeChat.exe",
+                    process_path="C:/WeChat.exe",
+                    pid=2,
+                    decision="continue",
+                    terminated=False,
+                    duration_seconds=60,
+                )
+            )
+
+            summary = store.summarize()
+
+            self.assertEqual(summary["top_targets"], [{"target": "微信", "count": 2}])
+            self.assertEqual(
+                summary["target_effectiveness"],
+                [
+                    {
+                        "target": "微信",
+                        "total": 2,
+                        "continue": 1,
+                        "dismiss": 1,
+                        "continue_rate": 50,
+                        "dismiss_rate": 50,
+                        "average_duration_seconds": 60,
+                    }
+                ],
+            )
+
     def test_summarize_uses_uncategorized_fallback_for_legacy_entries(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             store = ActivityLogStore(Path(temp_dir) / "interventions.jsonl")
