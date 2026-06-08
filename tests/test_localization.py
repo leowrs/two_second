@@ -342,6 +342,40 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(loaded[0].name, "飞书提醒")
             self.assertEqual(store.last_load_error_count, 1)
 
+    def test_config_store_load_skips_rule_rows_with_invalid_temporary_exception(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "config.json"
+            path.write_text(
+                """
+{
+  "rules": [
+    {
+      "name": "飞书提醒",
+      "process_name": "Feishu.exe"
+    },
+    {
+      "name": "坏临时例外",
+      "process_name": "Broken.exe",
+      "temporary_exception_until": "not-a-datetime"
+    },
+    {
+      "name": "有效临时例外",
+      "process_name": "WeChat.exe",
+      "temporary_exception_until": "2026-04-22T10:15:00"
+    }
+  ]
+}
+""".strip(),
+                encoding="utf-8",
+            )
+            store = ConfigStore(path)
+
+            loaded = store.load()
+
+            self.assertEqual([rule.name for rule in loaded], ["飞书提醒", "有效临时例外"])
+            self.assertEqual(loaded[1].temporary_exception_until, "2026-04-22T10:15:00")
+            self.assertEqual(store.last_load_error_count, 1)
+
     def test_config_store_load_preserves_valid_cross_midnight_active_window(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "config.json"

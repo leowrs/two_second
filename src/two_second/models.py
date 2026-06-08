@@ -130,6 +130,8 @@ class Rule:
         rule = cls.create(**data)
         if not rule.process_name.strip() and not rule.process_path.strip():
             raise ValueError("rule requires process name or path")
+        if rule.temporary_exception_until and _parse_rule_datetime(rule.temporary_exception_until) is None:
+            raise ValueError("temporary_exception_until must be a datetime")
         return rule
 
 
