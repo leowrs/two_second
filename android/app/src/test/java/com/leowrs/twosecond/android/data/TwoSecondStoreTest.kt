@@ -6,6 +6,7 @@ import com.leowrs.twosecond.android.model.DEFAULT_COOLDOWN_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_DELAY_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_REINTERVENTION_SECONDS
 import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
+import com.leowrs.twosecond.android.model.toSummary
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -106,6 +107,41 @@ class TwoSecondStoreTest {
         )
 
         assertEquals(listOf("continue", "dismiss", "maybe"), logs.map { it.decision })
+    }
+
+    @Test
+    fun parse_logs_trims_session_outcome_from_persistence() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T13:00:00Z",
+                "ruleId":"rule-completed",
+                "ruleName":"飞书",
+                "packageName":"com.ss.android.lark",
+                "appLabel":"飞书",
+                "decision":"continue",
+                "dismissedToHome":false,
+                "sessionOutcome":" 完成了 ",
+                "durationSeconds":30
+              },
+              {
+                "timestamp":"2026-04-21T14:00:00Z",
+                "ruleId":"rule-unknown",
+                "ruleName":"知乎",
+                "packageName":"com.zhihu.android",
+                "appLabel":"知乎",
+                "decision":"continue",
+                "dismissedToHome":false,
+                "sessionOutcome":" 未知 ",
+                "durationSeconds":10
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(SESSION_OUTCOME_COMPLETED, "未知"), logs.map { it.sessionOutcome })
+        assertEquals(1, logs.toSummary().reviewCompletedCount)
     }
 
     @Test

@@ -222,7 +222,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         dismissedToHome = jsonObject.booleanOrDefault("dismissedToHome", false),
                         intention = jsonObject.stringOrEmpty("intention"),
                         intentionCategory = jsonObject.stringOrEmpty("intentionCategory"),
-                        sessionOutcome = jsonObject.stringOrEmpty("sessionOutcome"),
+                        sessionOutcome = jsonObject.trimmedStringOrEmpty("sessionOutcome"),
                         usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
                         usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
                         durationSeconds = jsonObject.nonNegativeIntOrDefault("durationSeconds", 0),
@@ -292,6 +292,9 @@ internal fun encodeTriggerState(snapshot: TriggerStateSnapshot): String {
 
 private fun JsonObject.stringOrEmpty(key: String): String =
     this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+private fun JsonObject.trimmedStringOrEmpty(key: String): String =
+    stringOrEmpty(key).trim()
 
 private fun JsonObject.decisionOrEmpty(key: String): String =
     stringOrEmpty(key).trim().lowercase(Locale.ROOT)
