@@ -5,12 +5,17 @@ import com.leowrs.twosecond.android.model.AppRule
 import com.leowrs.twosecond.android.model.DEFAULT_COOLDOWN_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_DELAY_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_REINTERVENTION_SECONDS
+import com.leowrs.twosecond.android.model.ClockHolder
+import com.leowrs.twosecond.android.model.HourRiskSummary
 import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
 import com.leowrs.twosecond.android.model.toSummary
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class TwoSecondStoreTest {
     @Test
@@ -142,6 +147,67 @@ class TwoSecondStoreTest {
 
         assertEquals(listOf(SESSION_OUTCOME_COMPLETED, "未知"), logs.map { it.sessionOutcome })
         assertEquals(1, logs.toSummary().reviewCompletedCount)
+    }
+
+    @Test
+    fun parse_logs_trims_intention_category_from_persistence() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val logs = parseLogs(
+                """
+                [
+                  {
+                    "timestamp":"2026-04-21T13:00:00Z",
+                    "ruleId":"rule-impulse",
+                    "ruleName":"知乎",
+                    "packageName":"com.zhihu.android",
+                    "appLabel":"知乎",
+                    "decision":"dismiss",
+                    "dismissedToHome":true,
+                    "intentionCategory":" 随便看看 ",
+                    "durationSeconds":0
+                  },
+                  {
+                    "timestamp":"2026-04-21T14:00:00Z",
+                    "ruleId":"rule-unknown-category",
+                    "ruleName":"飞书",
+                    "packageName":"com.ss.android.lark",
+                    "appLabel":"飞书",
+                    "decision":"continue",
+                    "dismissedToHome":false,
+                    "intentionCategory":" 乱填 ",
+                    "durationSeconds":10
+                  }
+                ]
+                """.trimIndent(),
+            )
+            val summary = logs.toSummary()
+
+            assertEquals(listOf(IntentionCategories.CasualBrowsing.wireValue, "乱填"), logs.map { it.intentionCategory })
+            assertEquals(1, summary.todayImpulseOpenCount)
+            assertEquals(
+                mapOf(
+                    "未分类" to 1,
+                    IntentionCategories.CasualBrowsing.wireValue to 1,
+                ),
+                summary.topCategories.associate { it.label to it.count },
+            )
+            assertEquals(
+                listOf(
+                    HourRiskSummary(
+                        label = "13:00-13:59",
+                        total = 1,
+                        continueRate = 0,
+                        impulseRate = 100,
+                        trackedSeconds = 0,
+                    ),
+                ),
+                summary.highRiskHours,
+            )
+        } finally {
+            ClockHolder.clock = originalClock
+        }
     }
 
     @Test

@@ -221,7 +221,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         decision = jsonObject.decisionOrEmpty("decision"),
                         dismissedToHome = jsonObject.booleanOrDefault("dismissedToHome", false),
                         intention = jsonObject.stringOrEmpty("intention"),
-                        intentionCategory = jsonObject.stringOrEmpty("intentionCategory"),
+                        intentionCategory = jsonObject.trimmedStringOrEmpty("intentionCategory"),
                         sessionOutcome = jsonObject.trimmedStringOrEmpty("sessionOutcome"),
                         usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
                         usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
