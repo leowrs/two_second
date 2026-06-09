@@ -90,6 +90,46 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_logs_skips_structurally_invalid_rows_without_dropping_valid_rows() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T13:00:00Z",
+                "ruleId":"rule-1",
+                "ruleName":"知乎",
+                "packageName":"com.zhihu.android",
+                "appLabel":"知乎",
+                "decision":"continue",
+                "dismissedToHome":false,
+                "durationSeconds":30
+              },
+              "not-a-log-row",
+              {
+                "timestamp":"2026-04-21T14:00:00Z",
+                "ruleId":"rule-2",
+                "ruleName":"飞书",
+                "packageName":"com.ss.android.lark",
+                "appLabel":"飞书",
+                "decision":"dismiss",
+                "dismissedToHome":true,
+                "durationSeconds":0
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("rule-1", "rule-2"), logs.map { it.ruleId })
+    }
+
+    @Test
+    fun parse_logs_returns_empty_list_for_malformed_top_level_payload() {
+        assertEquals(emptyList<UsageLogEntry>(), parseLogs("not-json"))
+        assertEquals(emptyList<UsageLogEntry>(), parseLogs("{"))
+        assertEquals(emptyList<UsageLogEntry>(), parseLogs("""{"ruleId":"not-an-array"}"""))
+    }
+
+    @Test
     fun encode_logs_persists_intention_category() {
         val encoded = encodeLogs(
             listOf(

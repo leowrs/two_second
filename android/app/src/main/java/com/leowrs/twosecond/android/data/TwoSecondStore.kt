@@ -209,8 +209,8 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
         val jsonArray = storeJson.parseToJsonElement(raw).jsonArray
         buildList {
             for (item in jsonArray) {
-                val jsonObject = item.jsonObject
-                add(
+                runCatching {
+                    val jsonObject = item.jsonObject
                     UsageLogEntry(
                         timestamp = jsonObject.stringOrEmpty("timestamp"),
                         ruleId = jsonObject.stringOrEmpty("ruleId"),
@@ -226,7 +226,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
                         durationSeconds = jsonObject.nonNegativeIntOrDefault("durationSeconds", 0),
                     )
-                )
+                }.getOrNull()?.let(::add)
             }
         }
     }.getOrDefault(emptyList())
