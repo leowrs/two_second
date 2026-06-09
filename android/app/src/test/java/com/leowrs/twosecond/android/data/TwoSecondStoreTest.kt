@@ -67,6 +67,48 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_logs_normalizes_decision_text_from_persistence() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T13:00:00Z",
+                "ruleId":"rule-continue",
+                "ruleName":"飞书",
+                "packageName":"com.ss.android.lark",
+                "appLabel":"飞书",
+                "decision":" Continue ",
+                "dismissedToHome":false,
+                "durationSeconds":30
+              },
+              {
+                "timestamp":"2026-04-21T14:00:00Z",
+                "ruleId":"rule-dismiss",
+                "ruleName":"知乎",
+                "packageName":"com.zhihu.android",
+                "appLabel":"知乎",
+                "decision":" DISMISS ",
+                "dismissedToHome":true,
+                "durationSeconds":0
+              },
+              {
+                "timestamp":"2026-04-21T15:00:00Z",
+                "ruleId":"rule-unknown",
+                "ruleName":"未知",
+                "packageName":"com.example.unknown",
+                "appLabel":"未知",
+                "decision":" Maybe ",
+                "dismissedToHome":false,
+                "durationSeconds":0
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("continue", "dismiss", "maybe"), logs.map { it.decision })
+    }
+
+    @Test
     fun parse_logs_normalizes_negative_duration_from_persistence() {
         val logs = parseLogs(
             """

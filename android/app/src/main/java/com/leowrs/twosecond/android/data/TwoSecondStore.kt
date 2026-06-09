@@ -30,6 +30,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 private const val STORE_NAME = "two_second_android"
 
@@ -217,7 +218,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         ruleName = jsonObject.stringOrEmpty("ruleName"),
                         packageName = jsonObject.stringOrEmpty("packageName"),
                         appLabel = jsonObject.stringOrEmpty("appLabel"),
-                        decision = jsonObject.stringOrEmpty("decision"),
+                        decision = jsonObject.decisionOrEmpty("decision"),
                         dismissedToHome = jsonObject.booleanOrDefault("dismissedToHome", false),
                         intention = jsonObject.stringOrEmpty("intention"),
                         intentionCategory = jsonObject.stringOrEmpty("intentionCategory"),
@@ -291,6 +292,9 @@ internal fun encodeTriggerState(snapshot: TriggerStateSnapshot): String {
 
 private fun JsonObject.stringOrEmpty(key: String): String =
     this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+private fun JsonObject.decisionOrEmpty(key: String): String =
+    stringOrEmpty(key).trim().lowercase(Locale.ROOT)
 
 private fun JsonObject.intOrDefault(key: String, defaultValue: Int): Int =
     this[key]?.jsonPrimitive?.intOrNull ?: defaultValue
