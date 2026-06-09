@@ -339,6 +339,34 @@ class ModelsTest {
     }
 
     @Test
+    fun summary_ignores_negative_durations_in_aggregates() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val summary = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T10:00:00Z",
+                    ruleId = "1",
+                    ruleName = "知乎",
+                    packageName = "com.zhihu.android",
+                    appLabel = "知乎",
+                    decision = Decision.CONTINUE.wireValue,
+                    dismissedToHome = false,
+                    intentionCategory = IntentionCategories.CasualBrowsing.wireValue,
+                    durationSeconds = -30,
+                ),
+            ).toSummary()
+
+            assertEquals(0, summary.trackedSeconds)
+            assertEquals(0, summary.todayTrackedSeconds)
+            assertEquals(0, summary.targetEffectiveness.single().averageDurationSeconds)
+            assertEquals(0, summary.highRiskHours.single().trackedSeconds)
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
     fun summary_counts_cross_midnight_continue_session_in_today_bucket() {
         val originalClock = ClockHolder.clock
         try {

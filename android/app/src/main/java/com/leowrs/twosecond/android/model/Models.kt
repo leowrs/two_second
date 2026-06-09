@@ -388,7 +388,7 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
         total = size,
         continueCount = count { it.decision == Decision.CONTINUE.wireValue },
         dismissCount = count { it.decision == Decision.DISMISS.wireValue },
-        trackedSeconds = sumOf { it.durationSeconds },
+        trackedSeconds = sumOf { it.safeDurationSeconds() },
         todayTotal = todayEntries.size,
         todayContinueCount = todayEntries.count { it.decision == Decision.CONTINUE.wireValue },
         todayDismissCount = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
@@ -444,7 +444,7 @@ private fun List<UsageLogEntry>.summarizeTargetEffectiveness(limit: Int): List<T
         when (entry.decision) {
             Decision.CONTINUE.wireValue -> {
                 current.continueCount += 1
-                current.trackedSeconds += entry.durationSeconds
+                current.trackedSeconds += entry.safeDurationSeconds()
             }
             Decision.DISMISS.wireValue -> current.dismissCount += 1
         }
@@ -477,7 +477,7 @@ private fun List<UsageLogEntry>.summarizeHighRiskHours(limit: Int): List<HourRis
         current.total += 1
         if (entry.decision == Decision.CONTINUE.wireValue) {
             current.continueCount += 1
-            current.trackedSeconds += entry.durationSeconds
+            current.trackedSeconds += entry.safeDurationSeconds()
         }
         if (entry.intentionCategory in IntentionCategories.impulseOpenCategories) {
             current.impulseCount += 1
@@ -570,6 +570,10 @@ private fun UsageLogEntry.trackedSecondsForDate(targetDate: LocalDate): Int {
         return 0
     }
     return if (localDateOrNull() == targetDate) durationSeconds else 0
+}
+
+private fun UsageLogEntry.safeDurationSeconds(): Int {
+    return durationSeconds.coerceAtLeast(0)
 }
 
 private fun instantOrNull(value: String): Instant? {
