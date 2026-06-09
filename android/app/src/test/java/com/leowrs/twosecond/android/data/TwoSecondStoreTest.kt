@@ -195,6 +195,28 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_trigger_state_preserves_date_when_counts_shape_is_invalid() {
+        val parsed = parseTriggerState(
+            """
+            {
+              "date":"2026-04-22",
+              "counts":"not-a-count-map"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("2026-04-22", parsed.date)
+        assertEquals(emptyMap<String, Int>(), parsed.counts)
+    }
+
+    @Test
+    fun parse_trigger_state_returns_default_for_malformed_top_level_payload() {
+        assertEquals(TriggerStateSnapshot(), parseTriggerState("not-json"))
+        assertEquals(TriggerStateSnapshot(), parseTriggerState("{"))
+        assertEquals(TriggerStateSnapshot(), parseTriggerState("""["not-an-object"]"""))
+    }
+
+    @Test
     fun encode_rules_persists_temporary_exception_until() {
         val encoded = encodeRules(
             listOf(

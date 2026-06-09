@@ -262,7 +262,9 @@ internal fun parseTriggerState(raw: String?): TriggerStateSnapshot {
     }
     return runCatching {
         val jsonObject = storeJson.parseToJsonElement(raw).jsonObject
-        val countsObject = jsonObject["counts"]?.jsonObject.orEmpty()
+        val countsObject = runCatching {
+            jsonObject["counts"]?.jsonObject.orEmpty()
+        }.getOrDefault(emptyMap())
         TriggerStateSnapshot(
             date = jsonObject.stringOrEmpty("date"),
             counts = countsObject.mapNotNull { (ruleId, value) ->
