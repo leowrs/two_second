@@ -602,8 +602,9 @@ internal fun buildDailyTriggerCounts(
     val counts = mutableMapOf<String, Int>()
     logs.forEach { entry ->
         val logDate = runCatching { Instant.parse(entry.timestamp).atZone(zoneId).toLocalDate() }.getOrNull()
-        if (logDate == today) {
-            counts[entry.ruleId] = (counts[entry.ruleId] ?: 0) + 1
+        val ruleId = entry.ruleId.trim()
+        if (logDate == today && ruleId.isNotBlank()) {
+            counts[ruleId] = (counts[ruleId] ?: 0) + 1
         }
     }
     return counts

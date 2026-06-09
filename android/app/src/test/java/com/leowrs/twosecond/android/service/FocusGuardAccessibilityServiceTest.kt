@@ -223,4 +223,43 @@ class FocusGuardAccessibilityServiceTest {
 
         assertEquals(mapOf("rule-1" to 2, "rule-2" to 1), counts)
     }
+
+    @Test
+    fun build_daily_trigger_counts_ignores_blank_rule_ids() {
+        val counts = buildDailyTriggerCounts(
+            logs = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-22T01:00:00Z",
+                    ruleId = "",
+                    ruleName = "坏日志",
+                    packageName = "com.example.bad",
+                    appLabel = "坏日志",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-22T02:00:00Z",
+                    ruleId = "   ",
+                    ruleName = "坏日志",
+                    packageName = "com.example.bad",
+                    appLabel = "坏日志",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-22T03:00:00Z",
+                    ruleId = "rule-1",
+                    ruleName = "微信",
+                    packageName = "com.tencent.mm",
+                    appLabel = "微信",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+            ),
+            today = LocalDate.of(2026, 4, 22),
+            zoneId = ZoneOffset.UTC,
+        )
+
+        assertEquals(mapOf("rule-1" to 1), counts)
+    }
 }
