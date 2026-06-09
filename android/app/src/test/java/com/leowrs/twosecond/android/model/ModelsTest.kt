@@ -293,6 +293,82 @@ class ModelsTest {
     }
 
     @Test
+    fun summary_normalizes_whitespace_in_target_labels() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val summary = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T12:00:00Z",
+                    ruleId = "1",
+                    ruleName = "飞书",
+                    packageName = "com.ss.android.lark",
+                    appLabel = " 飞书 ",
+                    decision = Decision.CONTINUE.wireValue,
+                    dismissedToHome = false,
+                    durationSeconds = 20,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T13:00:00Z",
+                    ruleId = "2",
+                    ruleName = "飞书",
+                    packageName = "com.ss.android.lark",
+                    appLabel = "飞书",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T14:00:00Z",
+                    ruleId = "3",
+                    ruleName = " 知乎 ",
+                    packageName = "com.zhihu.android",
+                    appLabel = "   ",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T15:00:00Z",
+                    ruleId = "4",
+                    ruleName = "知乎",
+                    packageName = "com.zhihu.android",
+                    appLabel = "",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T16:00:00Z",
+                    ruleId = "5",
+                    ruleName = "   ",
+                    packageName = " com.example.reader ",
+                    appLabel = " ",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T17:00:00Z",
+                    ruleId = "6",
+                    ruleName = "",
+                    packageName = "com.example.reader",
+                    appLabel = "",
+                    decision = Decision.DISMISS.wireValue,
+                    dismissedToHome = true,
+                ),
+            ).toSummary()
+
+            assertEquals(
+                mapOf("com.example.reader" to 2, "知乎" to 2, "飞书" to 2),
+                summary.topTargets.associate { it.label to it.count },
+            )
+            assertEquals(
+                mapOf("com.example.reader" to 2, "知乎" to 2, "飞书" to 2),
+                summary.targetEffectiveness.associate { it.label to it.total },
+            )
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
     fun rule_matches_package_name_case_insensitively() {
         val rule = AppRule(name = "飞书", packageName = "com.SS.android.Lark")
         assertTrue(rule.matches("com.ss.android.lark"))

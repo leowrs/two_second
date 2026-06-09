@@ -406,13 +406,7 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
         reviewDriftedCount = count { it.sessionOutcome == SESSION_OUTCOME_DRIFTED },
         reviewUnnecessaryCount = count { it.sessionOutcome == SESSION_OUTCOME_UNNECESSARY },
         topCategories = summarizeCounts(limit = 3) { IntentionCategories.displayLabelFor(it.intentionCategory) },
-        topTargets = summarizeCounts(limit = 3) { entry ->
-            entry.appLabel.ifBlank {
-                entry.ruleName.ifBlank {
-                    entry.packageName
-                }
-            }
-        },
+        topTargets = summarizeCounts(limit = 3) { it.targetLabel() },
         targetEffectiveness = summarizeTargetEffectiveness(limit = 3),
         highRiskHours = summarizeHighRiskHours(limit = 3),
         impulseOpenCount = count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
@@ -434,11 +428,7 @@ private inline fun <T> List<T>.summarizeCounts(
 private fun List<UsageLogEntry>.summarizeTargetEffectiveness(limit: Int): List<TargetEffectivenessSummary> {
     val metrics = linkedMapOf<String, MutableTargetEffectiveness>()
     forEach { entry ->
-        val label = entry.appLabel.ifBlank {
-            entry.ruleName.ifBlank {
-                entry.packageName
-            }
-        }.ifBlank { return@forEach }
+        val label = entry.targetLabel().ifBlank { return@forEach }
         val current = metrics.getOrPut(label) { MutableTargetEffectiveness() }
         current.total += 1
         when (entry.decision) {
@@ -574,6 +564,14 @@ private fun UsageLogEntry.trackedSecondsForDate(targetDate: LocalDate): Int {
 
 private fun UsageLogEntry.safeDurationSeconds(): Int {
     return durationSeconds.coerceAtLeast(0)
+}
+
+private fun UsageLogEntry.targetLabel(): String {
+    return appLabel.trim().ifBlank {
+        ruleName.trim().ifBlank {
+            packageName.trim()
+        }
+    }
 }
 
 private fun instantOrNull(value: String): Instant? {
