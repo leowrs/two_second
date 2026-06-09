@@ -6,6 +6,10 @@ import com.leowrs.twosecond.android.model.DEFAULT_COOLDOWN_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_DELAY_SECONDS
 import com.leowrs.twosecond.android.model.DEFAULT_REINTERVENTION_SECONDS
 import com.leowrs.twosecond.android.model.ClockHolder
+import com.leowrs.twosecond.android.model.DEFAULT_CONTINUE_LABEL
+import com.leowrs.twosecond.android.model.DEFAULT_DISMISS_LABEL
+import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_BODY
+import com.leowrs.twosecond.android.model.DEFAULT_PROMPT_TITLE
 import com.leowrs.twosecond.android.model.HourRiskSummary
 import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
 import com.leowrs.twosecond.android.model.toSummary
@@ -408,6 +412,46 @@ class TwoSecondStoreTest {
                 """.trimIndent(),
             ).single().reinterventionSeconds,
         )
+    }
+
+    @Test
+    fun parse_rules_trims_prompt_text_and_falls_back_for_blank_values() {
+        val rules = parseRules(
+            """
+            [
+              {
+                "id":"rule-trimmed",
+                "name":"知乎",
+                "packageName":"com.zhihu.android",
+                "promptTitle":"  先想一下  ",
+                "promptBody":"  你要打开 {app} 做什么？  ",
+                "continueLabel":"  继续  ",
+                "dismissLabel":"  退出  "
+              },
+              {
+                "id":"rule-defaults",
+                "name":"飞书",
+                "packageName":"com.ss.android.lark",
+                "promptTitle":"   ",
+                "promptBody":" ",
+                "continueLabel":"",
+                "dismissLabel":"\t"
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        val trimmed = rules.first()
+        assertEquals("先想一下", trimmed.promptTitle)
+        assertEquals("你要打开 {app} 做什么？", trimmed.promptBody)
+        assertEquals("继续", trimmed.continueLabel)
+        assertEquals("退出", trimmed.dismissLabel)
+
+        val defaults = rules.last()
+        assertEquals(DEFAULT_PROMPT_TITLE, defaults.promptTitle)
+        assertEquals(DEFAULT_PROMPT_BODY, defaults.promptBody)
+        assertEquals(DEFAULT_CONTINUE_LABEL, defaults.continueLabel)
+        assertEquals(DEFAULT_DISMISS_LABEL, defaults.dismissLabel)
     }
 
     @Test
