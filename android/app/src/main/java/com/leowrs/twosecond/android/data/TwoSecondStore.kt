@@ -137,8 +137,8 @@ internal fun parseRules(raw: String?): List<AppRule> {
         val jsonArray = storeJson.parseToJsonElement(raw).jsonArray
         buildList {
             for (item in jsonArray) {
-                val jsonObject = item.jsonObject
-                add(
+                runCatching {
+                    val jsonObject = item.jsonObject
                     AppRule(
                         id = jsonObject.stringOrEmpty("id"),
                         name = jsonObject.stringOrEmpty("name"),
@@ -167,7 +167,7 @@ internal fun parseRules(raw: String?): List<AppRule> {
                         dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
                         enabled = jsonObject.booleanOrDefault("enabled", true),
                     )
-                )
+                }.getOrNull()?.let(::add)
             }
         }
     }.getOrDefault(emptyList())

@@ -324,4 +324,34 @@ class TwoSecondStoreTest {
         assertEquals(0, parsed.dailyLimit)
         assertEquals(15, parsed.snoozeMinutes)
     }
+
+    @Test
+    fun parse_rules_skips_structurally_invalid_rows_without_dropping_valid_rules() {
+        val rules = parseRules(
+            """
+            [
+              {
+                "id":"rule-1",
+                "name":"知乎",
+                "packageName":"com.zhihu.android"
+              },
+              "not-a-rule-row",
+              {
+                "id":"rule-2",
+                "name":"飞书",
+                "packageName":"com.ss.android.lark"
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("rule-1", "rule-2"), rules.map { it.id })
+    }
+
+    @Test
+    fun parse_rules_returns_empty_list_for_malformed_top_level_payload() {
+        assertEquals(emptyList<AppRule>(), parseRules("not-json"))
+        assertEquals(emptyList<AppRule>(), parseRules("{"))
+        assertEquals(emptyList<AppRule>(), parseRules("""{"id":"not-an-array"}"""))
+    }
 }
