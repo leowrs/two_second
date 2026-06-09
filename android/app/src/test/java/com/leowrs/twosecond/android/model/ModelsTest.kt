@@ -293,6 +293,98 @@ class ModelsTest {
     }
 
     @Test
+    fun summary_normalizes_decision_text_for_aggregates() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-21T20:00:00Z"), ZoneOffset.UTC)
+            val summary = listOf(
+                UsageLogEntry(
+                    timestamp = "2026-04-21T10:00:00Z",
+                    ruleId = "1",
+                    ruleName = "飞书",
+                    packageName = "com.ss.android.lark",
+                    appLabel = "飞书",
+                    decision = " Continue ",
+                    dismissedToHome = false,
+                    intentionCategory = IntentionCategories.CasualBrowsing.wireValue,
+                    durationSeconds = 45,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T11:00:00Z",
+                    ruleId = "2",
+                    ruleName = "小红书",
+                    packageName = "com.xhs.app",
+                    appLabel = "小红书",
+                    decision = " DISMISS ",
+                    dismissedToHome = true,
+                    intentionCategory = IntentionCategories.BoredProcrastinating.wireValue,
+                ),
+                UsageLogEntry(
+                    timestamp = "2026-04-21T12:00:00Z",
+                    ruleId = "3",
+                    ruleName = "未知",
+                    packageName = "com.example.unknown",
+                    appLabel = "未知",
+                    decision = "unknown",
+                    dismissedToHome = false,
+                    intentionCategory = IntentionCategories.CasualBrowsing.wireValue,
+                ),
+            ).toSummary()
+
+            assertEquals(3, summary.total)
+            assertEquals(1, summary.continueCount)
+            assertEquals(1, summary.dismissCount)
+            assertEquals(1, summary.todayContinueCount)
+            assertEquals(1, summary.todayDismissCount)
+            assertEquals(3, summary.todayImpulseOpenCount)
+            assertEquals(33, summary.todayBalanceScore)
+            assertEquals(
+                mapOf(
+                    "飞书" to listOf(1, 1, 0, 45),
+                    "小红书" to listOf(1, 0, 1, 0),
+                    "未知" to listOf(1, 0, 0, 0),
+                ),
+                summary.targetEffectiveness.associate {
+                    it.label to listOf(
+                        it.total,
+                        it.continueCount,
+                        it.dismissCount,
+                        it.averageDurationSeconds,
+                    )
+                },
+            )
+            assertEquals(
+                listOf(
+                    HourRiskSummary(
+                        label = "10:00-10:59",
+                        total = 1,
+                        continueRate = 100,
+                        impulseRate = 100,
+                        trackedSeconds = 45,
+                    ),
+                    HourRiskSummary(
+                        label = "11:00-11:59",
+                        total = 1,
+                        continueRate = 0,
+                        impulseRate = 100,
+                        trackedSeconds = 0,
+                    ),
+                    HourRiskSummary(
+                        label = "12:00-12:59",
+                        total = 1,
+                        continueRate = 0,
+                        impulseRate = 100,
+                        trackedSeconds = 0,
+                    ),
+                ),
+                summary.highRiskHours,
+            )
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
     fun summary_normalizes_whitespace_in_target_labels() {
         val originalClock = ClockHolder.clock
         try {

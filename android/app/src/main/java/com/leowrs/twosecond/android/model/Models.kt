@@ -7,6 +7,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 const val DEFAULT_PROMPT_TITLE = "先停两秒"
@@ -386,17 +387,17 @@ fun List<UsageLogEntry>.toSummary(): AppSummary {
     val todayReviewEntries = todayEntries.filter { it.sessionOutcome in SUPPORTED_SESSION_OUTCOMES }
     return AppSummary(
         total = size,
-        continueCount = count { it.decision == Decision.CONTINUE.wireValue },
-        dismissCount = count { it.decision == Decision.DISMISS.wireValue },
+        continueCount = count { it.normalizedDecision() == Decision.CONTINUE.wireValue },
+        dismissCount = count { it.normalizedDecision() == Decision.DISMISS.wireValue },
         trackedSeconds = sumOf { it.safeDurationSeconds() },
         todayTotal = todayEntries.size,
-        todayContinueCount = todayEntries.count { it.decision == Decision.CONTINUE.wireValue },
-        todayDismissCount = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
+        todayContinueCount = todayEntries.count { it.normalizedDecision() == Decision.CONTINUE.wireValue },
+        todayDismissCount = todayEntries.count { it.normalizedDecision() == Decision.DISMISS.wireValue },
         todayTrackedSeconds = todayEntries.sumOf { it.trackedSecondsForDate(today) },
         todayImpulseOpenCount = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
         todayBalanceScore = calculateBalanceScore(
             total = todayEntries.size,
-            dismiss = todayEntries.count { it.decision == Decision.DISMISS.wireValue },
+            dismiss = todayEntries.count { it.normalizedDecision() == Decision.DISMISS.wireValue },
             impulse = todayEntries.count { it.intentionCategory in IntentionCategories.impulseOpenCategories },
             reviewCompleted = todayReviewEntries.count { it.sessionOutcome == SESSION_OUTCOME_COMPLETED },
             reviewUnnecessary = todayReviewEntries.count { it.sessionOutcome == SESSION_OUTCOME_UNNECESSARY },
@@ -431,7 +432,7 @@ private fun List<UsageLogEntry>.summarizeTargetEffectiveness(limit: Int): List<T
         val label = entry.targetLabel().ifBlank { return@forEach }
         val current = metrics.getOrPut(label) { MutableTargetEffectiveness() }
         current.total += 1
-        when (entry.decision) {
+        when (entry.normalizedDecision()) {
             Decision.CONTINUE.wireValue -> {
                 current.continueCount += 1
                 current.trackedSeconds += entry.safeDurationSeconds()
@@ -465,7 +466,7 @@ private fun List<UsageLogEntry>.summarizeHighRiskHours(limit: Int): List<HourRis
         val hour = entry.localHourOrNull() ?: return@forEach
         val current = metrics.getOrPut(hour) { MutableHourRisk() }
         current.total += 1
-        if (entry.decision == Decision.CONTINUE.wireValue) {
+        if (entry.normalizedDecision() == Decision.CONTINUE.wireValue) {
             current.continueCount += 1
             current.trackedSeconds += entry.safeDurationSeconds()
         }
@@ -564,6 +565,10 @@ private fun UsageLogEntry.trackedSecondsForDate(targetDate: LocalDate): Int {
 
 private fun UsageLogEntry.safeDurationSeconds(): Int {
     return durationSeconds.coerceAtLeast(0)
+}
+
+private fun UsageLogEntry.normalizedDecision(): String {
+    return decision.trim().lowercase(Locale.ROOT)
 }
 
 private fun UsageLogEntry.targetLabel(): String {
