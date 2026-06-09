@@ -213,7 +213,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                 runCatching {
                     val jsonObject = item.jsonObject
                     UsageLogEntry(
-                        timestamp = jsonObject.stringOrEmpty("timestamp"),
+                        timestamp = jsonObject.trimmedStringOrEmpty("timestamp"),
                         ruleId = jsonObject.stringOrEmpty("ruleId"),
                         ruleName = jsonObject.stringOrEmpty("ruleName"),
                         packageName = jsonObject.stringOrEmpty("packageName"),
@@ -223,8 +223,8 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         intention = jsonObject.stringOrEmpty("intention"),
                         intentionCategory = jsonObject.trimmedStringOrEmpty("intentionCategory"),
                         sessionOutcome = jsonObject.trimmedStringOrEmpty("sessionOutcome"),
-                        usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
-                        usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
+                        usageStartedAt = jsonObject.trimmedStringOrEmpty("usageStartedAt"),
+                        usageEndedAt = jsonObject.trimmedStringOrEmpty("usageEndedAt"),
                         durationSeconds = jsonObject.nonNegativeIntOrDefault("durationSeconds", 0),
                     )
                 }.getOrNull()?.let(::add)

@@ -215,6 +215,46 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_logs_trims_usage_time_fields_from_persistence() {
+        val originalClock = ClockHolder.clock
+        try {
+            ClockHolder.clock = Clock.fixed(Instant.parse("2026-04-22T12:00:00Z"), ZoneOffset.UTC)
+            val logs = parseLogs(
+                """
+                [
+                  {
+                    "timestamp":" 2026-04-21T23:59:50Z ",
+                    "ruleId":"rule-cross-midnight",
+                    "ruleName":"小红书",
+                    "packageName":"com.xhs.app",
+                    "appLabel":"小红书",
+                    "decision":"continue",
+                    "dismissedToHome":false,
+                    "intentionCategory":"无聊/拖延",
+                    "sessionOutcome":"完成了",
+                    "usageStartedAt":" 2026-04-21T23:59:55Z ",
+                    "usageEndedAt":" 2026-04-22T00:05:05Z ",
+                    "durationSeconds":310
+                  }
+                ]
+                """.trimIndent(),
+            )
+
+            val log = logs.single()
+            assertEquals("2026-04-21T23:59:50Z", log.timestamp)
+            assertEquals("2026-04-21T23:59:55Z", log.usageStartedAt)
+            assertEquals("2026-04-22T00:05:05Z", log.usageEndedAt)
+
+            val summary = logs.toSummary()
+            assertEquals(1, summary.todayTotal)
+            assertEquals(305, summary.todayTrackedSeconds)
+            assertEquals("23:00-23:59", summary.highRiskHours.single().label)
+        } finally {
+            ClockHolder.clock = originalClock
+        }
+    }
+
+    @Test
     fun parse_logs_normalizes_negative_duration_from_persistence() {
         val logs = parseLogs(
             """
