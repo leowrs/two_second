@@ -162,9 +162,9 @@ internal fun parseRules(raw: String?): List<AppRule> {
                         ),
                         dailyLimit = jsonObject.nonNegativeIntOrDefault("dailyLimit", 0),
                         snoozeMinutes = jsonObject.positiveIntOrDefault("snoozeMinutes", 15),
-                        activeStartTime = jsonObject.stringOrEmpty("activeStartTime"),
-                        activeEndTime = jsonObject.stringOrEmpty("activeEndTime"),
-                        temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
+                        activeStartTime = jsonObject.trimmedStringOrEmpty("activeStartTime"),
+                        activeEndTime = jsonObject.trimmedStringOrEmpty("activeEndTime"),
+                        temporaryExceptionUntil = jsonObject.trimmedStringOrEmpty("temporaryExceptionUntil"),
                         dismissToHome = jsonObject.booleanOrDefault("dismissToHome", true),
                         enabled = jsonObject.booleanOrDefault("enabled", true),
                     )

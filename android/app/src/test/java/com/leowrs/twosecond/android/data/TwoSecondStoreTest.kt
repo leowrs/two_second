@@ -495,6 +495,30 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_rules_trims_time_window_and_temporary_exception_fields() {
+        val parsed = parseRules(
+            """
+            [
+              {
+                "id":"rule-time-trimmed",
+                "name":"小红书",
+                "packageName":"com.xingin.xhs",
+                "activeStartTime":" 22:00 ",
+                "activeEndTime":" 07:00 ",
+                "temporaryExceptionUntil":" 2026-04-22T10:15:00Z "
+              }
+            ]
+            """.trimIndent(),
+        ).single()
+
+        assertEquals("22:00", parsed.activeStartTime)
+        assertEquals("07:00", parsed.activeEndTime)
+        assertEquals("2026-04-22T10:15:00Z", parsed.temporaryExceptionUntil)
+        assertTrue(parsed.isActiveAt(Instant.parse("2026-04-21T23:30:00Z"), ZoneOffset.UTC))
+        assertTrue(parsed.hasActiveTemporaryException(Instant.parse("2026-04-22T10:00:00Z")))
+    }
+
+    @Test
     fun encode_rules_persists_active_time_window_and_defaults_old_rows() {
         val encoded = encodeRules(
             listOf(
