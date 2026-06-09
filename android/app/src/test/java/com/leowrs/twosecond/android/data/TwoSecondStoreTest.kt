@@ -111,6 +111,27 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_trigger_state_skips_invalid_counts_from_persistence() {
+        val parsed = parseTriggerState(
+            """
+            {
+              "date":"2026-04-22",
+              "counts":{
+                "rule-1":2,
+                "rule-negative":-1,
+                "rule-zero":0,
+                "rule-bad":"not-a-count",
+                "":3
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("2026-04-22", parsed.date)
+        assertEquals(mapOf("rule-1" to 2), parsed.counts)
+    }
+
+    @Test
     fun encode_rules_persists_temporary_exception_until() {
         val encoded = encodeRules(
             listOf(
