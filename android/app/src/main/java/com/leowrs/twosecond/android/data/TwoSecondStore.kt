@@ -224,7 +224,7 @@ internal fun parseLogs(raw: String?): List<UsageLogEntry> {
                         sessionOutcome = jsonObject.stringOrEmpty("sessionOutcome"),
                         usageStartedAt = jsonObject.stringOrEmpty("usageStartedAt"),
                         usageEndedAt = jsonObject.stringOrEmpty("usageEndedAt"),
-                        durationSeconds = jsonObject.intOrDefault("durationSeconds", 0),
+                        durationSeconds = jsonObject.nonNegativeIntOrDefault("durationSeconds", 0),
                     )
                 )
             }

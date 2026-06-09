@@ -67,6 +67,29 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_logs_normalizes_negative_duration_from_persistence() {
+        val logs = parseLogs(
+            """
+            [
+              {
+                "timestamp":"2026-04-21T13:00:00Z",
+                "ruleId":"rule-negative-duration",
+                "ruleName":"知乎",
+                "packageName":"com.zhihu.android",
+                "appLabel":"知乎",
+                "decision":"continue",
+                "dismissedToHome":false,
+                "durationSeconds":-30
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(1, logs.size)
+        assertEquals(0, logs.single().durationSeconds)
+    }
+
+    @Test
     fun encode_logs_persists_intention_category() {
         val encoded = encodeLogs(
             listOf(
