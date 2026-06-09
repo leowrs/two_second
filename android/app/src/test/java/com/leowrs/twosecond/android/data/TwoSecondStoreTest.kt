@@ -383,6 +383,33 @@ class TwoSecondStoreTest {
     }
 
     @Test
+    fun parse_trigger_state_trims_persisted_date() {
+        val parsed = parseTriggerState(
+            """
+            {
+              "date":" 2026-04-22 ",
+              "counts":{
+                "rule-1":2
+              }
+            }
+            """.trimIndent(),
+        )
+        val parsedWithBadCounts = parseTriggerState(
+            """
+            {
+              "date":" 2026-04-22 ",
+              "counts":"not-a-count-map"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("2026-04-22", parsed.date)
+        assertEquals(mapOf("rule-1" to 2), parsed.counts)
+        assertEquals("2026-04-22", parsedWithBadCounts.date)
+        assertEquals(emptyMap<String, Int>(), parsedWithBadCounts.counts)
+    }
+
+    @Test
     fun parse_trigger_state_preserves_date_when_counts_shape_is_invalid() {
         val parsed = parseTriggerState(
             """
