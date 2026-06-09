@@ -147,14 +147,20 @@ internal fun parseRules(raw: String?): List<AppRule> {
                         promptBody = jsonObject.stringOrEmpty("promptBody").ifBlank { DEFAULT_PROMPT_BODY },
                         continueLabel = jsonObject.stringOrEmpty("continueLabel").ifBlank { DEFAULT_CONTINUE_LABEL },
                         dismissLabel = jsonObject.stringOrEmpty("dismissLabel").ifBlank { DEFAULT_DISMISS_LABEL },
-                        delaySeconds = jsonObject.intOrDefault("delaySeconds", DEFAULT_DELAY_SECONDS),
-                        cooldownSeconds = jsonObject.intOrDefault("cooldownSeconds", DEFAULT_COOLDOWN_SECONDS),
-                        reinterventionSeconds = jsonObject.intOrDefault(
+                        delaySeconds = jsonObject.nonNegativeIntOrDefault(
+                            "delaySeconds",
+                            DEFAULT_DELAY_SECONDS,
+                        ),
+                        cooldownSeconds = jsonObject.nonNegativeIntOrDefault(
+                            "cooldownSeconds",
+                            DEFAULT_COOLDOWN_SECONDS,
+                        ),
+                        reinterventionSeconds = jsonObject.nonNegativeIntOrDefault(
                             "reinterventionSeconds",
                             DEFAULT_REINTERVENTION_SECONDS,
                         ),
-                        dailyLimit = jsonObject.intOrDefault("dailyLimit", 0),
-                        snoozeMinutes = jsonObject.intOrDefault("snoozeMinutes", 15),
+                        dailyLimit = jsonObject.nonNegativeIntOrDefault("dailyLimit", 0),
+                        snoozeMinutes = jsonObject.positiveIntOrDefault("snoozeMinutes", 15),
                         activeStartTime = jsonObject.stringOrEmpty("activeStartTime"),
                         activeEndTime = jsonObject.stringOrEmpty("activeEndTime"),
                         temporaryExceptionUntil = jsonObject.stringOrEmpty("temporaryExceptionUntil"),
@@ -283,6 +289,12 @@ private fun JsonObject.stringOrEmpty(key: String): String =
 
 private fun JsonObject.intOrDefault(key: String, defaultValue: Int): Int =
     this[key]?.jsonPrimitive?.intOrNull ?: defaultValue
+
+private fun JsonObject.nonNegativeIntOrDefault(key: String, defaultValue: Int): Int =
+    intOrDefault(key, defaultValue).takeIf { it >= 0 } ?: defaultValue
+
+private fun JsonObject.positiveIntOrDefault(key: String, defaultValue: Int): Int =
+    intOrDefault(key, defaultValue).takeIf { it > 0 } ?: defaultValue
 
 private fun JsonObject.booleanOrDefault(key: String, defaultValue: Boolean): Boolean =
     this[key]?.jsonPrimitive?.booleanOrNull ?: defaultValue

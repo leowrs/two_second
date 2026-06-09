@@ -2,6 +2,9 @@ package com.leowrs.twosecond.android.data
 
 import com.leowrs.twosecond.android.model.IntentionCategories
 import com.leowrs.twosecond.android.model.AppRule
+import com.leowrs.twosecond.android.model.DEFAULT_COOLDOWN_SECONDS
+import com.leowrs.twosecond.android.model.DEFAULT_DELAY_SECONDS
+import com.leowrs.twosecond.android.model.DEFAULT_REINTERVENTION_SECONDS
 import com.leowrs.twosecond.android.model.SESSION_OUTCOME_COMPLETED
 import com.leowrs.twosecond.android.model.UsageLogEntry
 import org.junit.Assert.assertEquals
@@ -210,5 +213,31 @@ class TwoSecondStoreTest {
                 """.trimIndent(),
             ).single().snoozeMinutes,
         )
+    }
+
+    @Test
+    fun parse_rules_normalizes_negative_numeric_fields_from_persistence() {
+        val parsed = parseRules(
+            """
+            [
+              {
+                "id":"rule-negative",
+                "name":"坏规则",
+                "packageName":"com.example.bad",
+                "delaySeconds":-1,
+                "cooldownSeconds":-2,
+                "reinterventionSeconds":-3,
+                "dailyLimit":-4,
+                "snoozeMinutes":0
+              }
+            ]
+            """.trimIndent(),
+        ).single()
+
+        assertEquals(DEFAULT_DELAY_SECONDS, parsed.delaySeconds)
+        assertEquals(DEFAULT_COOLDOWN_SECONDS, parsed.cooldownSeconds)
+        assertEquals(DEFAULT_REINTERVENTION_SECONDS, parsed.reinterventionSeconds)
+        assertEquals(0, parsed.dailyLimit)
+        assertEquals(15, parsed.snoozeMinutes)
     }
 }
