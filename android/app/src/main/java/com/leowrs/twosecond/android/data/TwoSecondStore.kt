@@ -268,10 +268,14 @@ internal fun parseTriggerState(raw: String?): TriggerStateSnapshot {
         }.getOrDefault(emptyMap())
         TriggerStateSnapshot(
             date = jsonObject.trimmedStringOrEmpty("date"),
-            counts = countsObject.mapNotNull { (ruleId, value) ->
-                val count = value.jsonPrimitive.intOrNull ?: return@mapNotNull null
-                ruleId.takeIf { it.isNotBlank() && count > 0 }?.let { it to count }
-            }.toMap(),
+            counts = buildMap {
+                countsObject.forEach { (ruleId, value) ->
+                    val count = value.jsonPrimitive.intOrNull ?: return@forEach
+                    if (count <= 0) return@forEach
+                    val normalizedRuleId = ruleId.trim().takeIf { it.isNotBlank() } ?: return@forEach
+                    put(normalizedRuleId, maxOf(this[normalizedRuleId] ?: 0, count))
+                }
+            },
         )
     }.getOrDefault(TriggerStateSnapshot())
 }

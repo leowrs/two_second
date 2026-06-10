@@ -369,17 +369,24 @@ class TwoSecondStoreTest {
               "date":"2026-04-22",
               "counts":{
                 "rule-1":2,
+                " rule-trimmed ":4,
+                "rule-duplicate":4,
+                " rule-duplicate ":2,
                 "rule-negative":-1,
                 "rule-zero":0,
                 "rule-bad":"not-a-count",
-                "":3
+                "":3,
+                "   ":5
               }
             }
             """.trimIndent(),
         )
 
         assertEquals("2026-04-22", parsed.date)
-        assertEquals(mapOf("rule-1" to 2), parsed.counts)
+        assertEquals(
+            mapOf("rule-1" to 2, "rule-trimmed" to 4, "rule-duplicate" to 4),
+            parsed.counts,
+        )
     }
 
     @Test
