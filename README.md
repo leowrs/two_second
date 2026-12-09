@@ -1,5 +1,28 @@
 # two_second
 
+> **Cross-Platform Mindful App-Intervention System (Windows Desktop · Android Native · iOS/PWA)**
+
+`two_second` is a cross-platform focus and digital-wellbeing application inspired by *one sec*. Rather than acting as a rigid device blocker, it introduces a deliberate pause before opening distracting apps—requiring a countdown, structured intention selection, and optional post-session reflection across desktop and mobile platforms.
+
+## Overview & Architecture
+
+- **Windows Desktop (`src/`, Python 3.13 + Tkinter):** Rule-based foreground window monitoring with focus-jitter filtering, progressive wait timers, structured intention logging, session duration tracking, atomic JSON/JSONL persistence (`config.json`, `trigger_state.json`, `interventions.jsonl`, `diagnostics.jsonl`), analytics dashboard, and PyInstaller packaging. Verified by automated unit tests (`pytest` / `unittest`) and live foreground verification scripts.
+- **Android Native (`android/`, Kotlin + Jetpack Compose + Material 3):** Foreground app detection via `AccessibilityService`, system overlay intervention (`TYPE_ACCESSIBILITY_OVERLAY`), DataStore persistence, and unit tests.
+- **iOS / Web (`iphone-web/`, TypeScript + Vite + Capacitor):** Home Screen PWA and Capacitor iOS shell for URL/web entry pauses.
+
+### Quick Verification (Windows / Python)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+python -m pytest -q
+```
+
+---
+
+## 中文说明
+
 `two_second` 是一个受 one sec 启发的“先停两秒”项目仓库，目前同时包含：
 
 - Windows 桌面 MVP
